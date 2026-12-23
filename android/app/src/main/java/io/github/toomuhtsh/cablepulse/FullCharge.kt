@@ -81,6 +81,10 @@ private fun smoothedPower(points: List<ChargePoint>): List<Int?> = points.indice
     window.sorted().getOrNull(window.size / 2)
 }
 
+/** Relevés à tracer : lissés comme le maximum affiché, pour que la courbe et les chiffres concordent. */
+internal fun curvePoints(points: List<ChargePoint>): List<ChargePoint> =
+    smoothedPower(points).mapIndexed { i, power -> points[i].copy(powerMw = power) }
+
 /**
  * Niveau où la puissance passe sous la moitié du maximum sans y revenir. Rien
  * si la charge n'a pas été suivie assez loin pour le dire (5 relevés après).
@@ -100,14 +104,14 @@ fun thin(points: List<ChargePoint>, max: Int): List<ChargePoint> {
 
 /** Le bilan en lignes, comme le détail d'une mesure. */
 fun summaryFacts(session: ChargeSession, s: ChargeSummary = summarize(session)): List<Pair<String, String>> = buildList {
-    if (s.fromPercent != null && s.toPercent != null) add("Batterie" to "${s.fromPercent} % à ${s.toPercent} %")
+    if (s.fromPercent != null && s.toPercent != null) add("Batterie" to "${s.fromPercent}\u00A0% à ${s.toPercent}\u00A0%")
     add("Durée" to formatDuration(s.durationMs))
-    session.announcedWatts?.let { add("Annoncé par le chargeur" to "$it W") }
+    session.announcedWatts?.let { add("Annoncé par le chargeur" to "$it\u00A0W") }
     s.peakWatts?.let { add("Puissance maximale reçue" to "≈ ${formatWatts(it)}") }
     s.averageWatts?.takeIf { it > 0 }?.let { add("Puissance moyenne reçue" to "≈ ${formatWatts(it)}") }
-    s.energyWh?.takeIf { it > 0 }?.let { add("Énergie reçue" to String.format(Locale.FRANCE, "≈ %.1f Wh", it)) }
-    s.slowdownPercent?.let { add("La charge ralentit à" to "$it %") }
-    s.maxTemperatureC?.let { add("Température maximale" to String.format(Locale.FRANCE, "%.1f °C", it)) }
+    s.energyWh?.takeIf { it > 0 }?.let { add("Énergie reçue" to String.format(Locale.FRANCE, "≈ %.1f\u00A0Wh", it)) }
+    s.slowdownPercent?.let { add("La charge ralentit à" to "$it\u00A0%") }
+    s.maxTemperatureC?.let { add("Température maximale" to String.format(Locale.FRANCE, "%.1f\u00A0°C", it)) }
 }
 
 /**
@@ -117,7 +121,7 @@ fun summaryFacts(session: ChargeSession, s: ChargeSummary = summarize(session)):
 fun announcedComparison(announcedWatts: Int?, receivedWatts: Double?): String? {
     if (announcedWatts == null || announcedWatts <= 0 || receivedWatts == null || receivedWatts <= 0) return null
     val percent = (receivedWatts * 100 / announcedWatts).toInt()
-    val start = "Le chargeur annonce $announcedWatts W, la batterie en reçoit ≈ ${formatWatts(receivedWatts)} ($percent %)."
+    val start = "Le chargeur annonce $announcedWatts\u00A0W, la batterie en reçoit ≈ ${formatWatts(receivedWatts)} ($percent\u00A0%)."
     return if (percent >= 70) {
         "$start L'écart est normal, une partie se perd ou sert à faire tourner le téléphone."
     } else {
@@ -128,7 +132,7 @@ fun announcedComparison(announcedWatts: Int?, receivedWatts: Double?): String? {
 
 fun formatDuration(ms: Long): String {
     val minutes = (ms / 60_000).toInt()
-    return if (minutes < 60) "$minutes min" else String.format(Locale.FRANCE, "%d h %02d", minutes / 60, minutes % 60)
+    return if (minutes < 60) "$minutes\u00A0min" else String.format(Locale.FRANCE, "%d\u00A0h %02d", minutes / 60, minutes % 60)
 }
 
 fun sessionsToJson(sessions: List<ChargeSession>): String = JSONArray(

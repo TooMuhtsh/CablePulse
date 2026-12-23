@@ -181,7 +181,7 @@ class ChargeService : Service() {
         val level = battery?.levelPercent
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(level?.let { "Charge à $it %" } ?: "Suivi de la charge")
+            .setContentTitle(level?.let { "Charge à $it\u00A0%" } ?: "Suivi de la charge")
             .setContentText(text)
             .setProgress(100, level ?: 0, level == null)
             .setContentIntent(open)

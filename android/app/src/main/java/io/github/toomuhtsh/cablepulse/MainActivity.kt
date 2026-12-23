@@ -14,7 +14,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -63,7 +66,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -233,7 +235,8 @@ private fun NamesCard(state: UiState, onChange: (String, String) -> Unit, onAnno
                     value = state.announcedWatts?.toString().orEmpty(),
                     // Trois chiffres : l'USB-C s'arrête à 240 W.
                     onValueChange = { text -> onAnnounced(text.filter(Char::isDigit).take(3).toIntOrNull()?.takeIf { it > 0 }) },
-                    label = { Text("Puissance imprimée sur le chargeur") },
+                    label = { Text("Puissance du chargeur") },
+                    supportingText = { Text("Celle imprimée dessus, facultative") },
                     suffix = { Text("W") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -372,12 +375,12 @@ private fun LocalTestsCard(
                     "Branchez le téléphone sur un chargeur (ou un ordinateur) avec le câble à tester."
                 },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 FilledTonalButton(onClick = onCharge, enabled = plugged) { Text("Mesurer la charge") }
                 OutlinedButton(onClick = onContacts, enabled = plugged) { Text("Faux contacts") }
             }
             Text(
-                "Charge : 25 à 40 s, à comparer entre câbles avec le même chargeur. Faux contacts : 30 s, vous pliez le " +
+                "Charge : 25 à 40\u00A0s, à comparer entre câbles avec le même chargeur. Faux contacts : 30\u00A0s, vous pliez le " +
                     "câble près de chaque fiche en suivant les consignes ; un bip signale chaque coupure.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -419,7 +422,7 @@ private fun LocalTestCard(test: LocalTest, onCancel: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(test.step, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (test.secondsLeft > 0) {
-                    Text("${test.secondsLeft} s", style = MaterialTheme.typography.headlineMedium)
+                    Text("${test.secondsLeft}\u00A0s", style = MaterialTheme.typography.headlineMedium)
                 }
             }
             LinearProgressIndicator(
@@ -432,7 +435,7 @@ private fun LocalTestCard(test: LocalTest, onCancel: () -> Unit) {
                 Fact(if (ua >= 0) "Courant entrant" else "Courant sortant", formatAmps(kotlin.math.abs(ua)))
             }
             if (test.kind == LocalKind.Contacts) CutsLine(test.cuts)
-            TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Annuler") }
+            EdgeTextButton("Annuler", onCancel)
         }
     }
 }
@@ -468,7 +471,7 @@ internal fun VerdictCard(
             if (details) {
                 verdict.facts.forEach { (label, value) -> Fact(label, value) }
             }
-            onClose?.let { TextButton(onClick = it, contentPadding = PaddingValues(0.dp)) { Text("Fermer") } }
+            onClose?.let { EdgeTextButton("Fermer", it) }
         }
     }
 }
@@ -511,8 +514,8 @@ internal fun BatteryCard(battery: BatteryReading, computer: Boolean) {
                 val label = if (ua >= 0) "Courant entrant" else "Courant sortant"
                 Fact(label, formatAmps(kotlin.math.abs(ua)))
             }
-            battery.levelPercent?.let { Fact("Niveau", "$it %") }
-            battery.temperatureC?.let { Fact("Température", String.format(Locale.FRANCE, "%.1f °C", it)) }
+            battery.levelPercent?.let { Fact("Niveau", "$it\u00A0%") }
+            battery.temperatureC?.let { Fact("Température", String.format(Locale.FRANCE, "%.1f\u00A0°C", it)) }
         }
     }
 }
@@ -522,10 +525,29 @@ internal fun Title(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
 }
 
+/** Un constat ; la valeur passe sous son libellé quand la ligne est trop étroite. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Fact(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, modifier = Modifier.padding(end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value)
     }
+}
+
+/** Boutons côte à côte, ou l'un sous l'autre quand la place manque. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ButtonRow(content: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+/** Bouton texte aligné sur le texte au-dessus : sans marge ni largeur minimale. */
+@Composable
+internal fun EdgeTextButton(text: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.defaultMinSize(minWidth = 1.dp),
+        contentPadding = PaddingValues(0.dp),
+    ) { Text(text) }
 }

@@ -99,7 +99,8 @@ fun renderShare(content: ShareContent): Bitmap {
 
 private fun hasCurve(points: List<ChargePoint>) = points.count { it.powerMw != null } >= 2 && points.last().elapsedMs > 0
 
-private fun Canvas.curve(points: List<ChargePoint>, box: RectF) {
+private fun Canvas.curve(raw: List<ChargePoint>, box: RectF) {
+    val points = curvePoints(raw)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     paint.color = Light.surfaceContainer.toArgb()
     drawRoundRect(box, 24f, 24f, paint)

@@ -24,8 +24,8 @@ fun BatteryTab(state: UiState) {
             info?.status?.let { Fact("État", it) }
             info?.health?.let { Fact("Santé", it) }
             info?.cycleCount?.let { Fact("Cycles de charge", "$it") }
-            info?.chargeCounterUah?.let { Fact("Charge restante", "${it / 1000} mAh") }
-            battery?.voltageMv?.let { Fact("Tension", String.format(Locale.FRANCE, "%.2f V", it / 1000.0)) }
+            info?.chargeCounterUah?.let { Fact("Charge restante", "${it / 1000}\u00A0mAh") }
+            battery?.voltageMv?.let { Fact("Tension", String.format(Locale.FRANCE, "%.2f\u00A0V", it / 1000.0)) }
             info?.technology?.let { Fact("Technologie", it) }
             Text(
                 "Données fournies par Android ; certains téléphones n'en communiquent qu'une partie (le nombre de " +

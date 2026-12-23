@@ -25,7 +25,7 @@ class FullChargeTest {
         assertEquals((39 * 20 + 12.5 + 20 * 5) / 60, s.energyWh!!, 0.01)
         assertEquals(80, s.slowdownPercent)
         assertEquals(36.0, s.maxTemperatureC!!, 0.01)
-        assertTrue(summaryFacts(typical).contains("Durée" to "1 h 00"))
+        assertTrue(summaryFacts(typical).contains("Durée" to "1\u00A0h 00"))
     }
 
     @Test
@@ -51,8 +51,16 @@ class FullChargeTest {
     }
 
     @Test
+    fun curvePeaksAtTheDisplayedMaximum() {
+        // Un pic isolé à 30 W ne doit apparaître ni dans la courbe ni dans le tableau.
+        val points = (0..9).map { ChargePoint(it * 10_000L, 50, if (it == 5) 30_000 else 17_100, null) }
+        assertEquals(17.1, summarize(session(points)).peakWatts!!, 0.001)
+        assertEquals(17_100, curvePoints(points).maxOf { it.powerMw!! })
+    }
+
+    @Test
     fun announcedPowerIsCompared() {
-        assertTrue(announcedComparison(45, 16.0)!!.contains("(35 %)"))
+        assertTrue(announcedComparison(45, 16.0)!!.contains("(35\u00A0%)"))
         assertTrue(announcedComparison(20, 16.0)!!.contains("L'écart est normal"))
         assertNull(announcedComparison(null, 16.0))
         assertNull(announcedComparison(45, null))
@@ -75,8 +83,8 @@ class FullChargeTest {
 
     @Test
     fun durations() {
-        assertEquals("0 min", formatDuration(59_000))
-        assertEquals("59 min", formatDuration(3_599_000))
-        assertEquals("2 h 05", formatDuration(7_500_000))
+        assertEquals("0\u00A0min", formatDuration(59_000))
+        assertEquals("59\u00A0min", formatDuration(3_599_000))
+        assertEquals("2\u00A0h 05", formatDuration(7_500_000))
     }
 }

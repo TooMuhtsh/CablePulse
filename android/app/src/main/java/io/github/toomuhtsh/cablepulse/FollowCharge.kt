@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,16 +44,16 @@ internal fun FollowCard(session: ChargeSession, remainingMs: Long?, onStop: () -
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Title("Suivi de la charge")
-            last?.levelPercent?.let { Text("$it %", style = MaterialTheme.typography.headlineMedium) }
+            last?.levelPercent?.let { Text("$it\u00A0%", style = MaterialTheme.typography.headlineMedium) }
             PowerCurve(session.points, MaterialTheme.colorScheme.onSecondaryContainer)
             last?.powerMw?.takeIf { it > 0 }?.let { Fact("Puissance reçue", "≈ ${formatWatts(it / 1000.0)}") }
             Fact("Depuis", formatDuration(session.durationMs))
             remainingMs?.let { Fact("Temps restant estimé", formatDuration(it)) }
             Text(
-                "Vous pouvez éteindre l'écran. Le suivi s'arrête batterie pleine, ou 30 s après le débranchement.",
+                "Vous pouvez éteindre l'écran. Le suivi s'arrête batterie pleine, ou 30\u00A0s après le débranchement.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            TextButton(onClick = onStop, contentPadding = PaddingValues(0.dp)) { Text("Arrêter le suivi") }
+            EdgeTextButton("Arrêter le suivi", onStop)
         }
     }
 }
@@ -71,7 +69,7 @@ internal fun ChargeRow(session: ChargeSession, onClick: () -> Unit) {
             Text(
                 listOfNotNull(
                     formatDate(session.startMs),
-                    summary.fromPercent?.let { from -> summary.toPercent?.let { to -> "$from à $to %" } },
+                    summary.fromPercent?.let { from -> summary.toPercent?.let { to -> "$from à $to\u00A0%" } },
                     formatDuration(summary.durationMs),
                 ).joinToString(" · "),
             )
@@ -109,7 +107,7 @@ internal fun ChargeSheet(session: ChargeSession, onDelete: () -> Unit, onDismiss
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 FilledTonalButton(onClick = { shareResult(context, session.toShare()) }) { Text("Partager en image") }
                 OutlinedButton(onClick = onDelete) { Text("Supprimer") }
             }
@@ -131,7 +129,7 @@ internal fun ChargeSession.toShare(): ShareContent {
 /** Puissance reçue au fil du temps, avec son maximum et la durée pour repères. */
 @Composable
 private fun PowerCurve(points: List<ChargePoint>, color: Color) {
-    val known = points.filter { it.powerMw != null }
+    val known = remember(points) { curvePoints(points).filter { it.powerMw != null } }
     val duration = points.lastOrNull()?.elapsedMs ?: 0
     if (known.size < 2 || duration <= 0) return
     val peak = known.maxOf { it.powerMw!! }.coerceAtLeast(1)
@@ -154,7 +152,7 @@ private fun PowerCurve(points: List<ChargePoint>, color: Color) {
             drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("0 min", style = MaterialTheme.typography.labelSmall)
+            Text("0\u00A0min", style = MaterialTheme.typography.labelSmall)
             Text(formatDuration(duration), style = MaterialTheme.typography.labelSmall)
         }
     }

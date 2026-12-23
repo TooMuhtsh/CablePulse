@@ -144,7 +144,7 @@ private fun legacyVerdict(medianUa: Long, level: Int?, plugged: String?): ProbeE
     val facts = listOfNotNull(
         "Source" to sourceLabel(plugged, false),
         "Courant reçu" to formatAmps(medianUa),
-        level?.let { "Batterie" to "$it %" },
+        level?.let { "Batterie" to "$it\u00A0%" },
     )
     return ProbeEvent.Verdict(
         severity = if (tone == "good") "ok" else "warning",

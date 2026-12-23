@@ -156,8 +156,8 @@ private fun RankingCard(title: String, ranked: List<Pair<String, Long>>, note: S
             Title(title)
             ranked.forEach { (name, ua) ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(name)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(name, modifier = Modifier.weight(1f))
                         Text(formatAmps(ua), fontWeight = FontWeight.Medium)
                     }
                     Box(
@@ -178,7 +178,7 @@ private fun RankingCard(title: String, ranked: List<Pair<String, Long>>, note: S
                 }
             }
             Text(
-                "$note Comparez à niveau de batterie proche (sous 80 %).",
+                "$note Comparez à niveau de batterie proche (sous 80\u00A0%).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -197,7 +197,7 @@ private fun MeasurementRow(m: Measurement, onClick: () -> Unit) {
                 listOfNotNull(
                     m.kind.label.takeIf { m.title != m.kind.label },
                     formatDate(m.timeMs),
-                    m.levelPercent?.let { "batterie $it %" },
+                    m.levelPercent?.let { "batterie $it\u00A0%" },
                 ).joinToString(" · "),
             )
         },
@@ -255,7 +255,7 @@ private fun MeasurementSheet(
                 NameField("Chargeur ou source", "chargeur chambre, batterie portable…", charger, chargers) { charger = it }
             }
             NameField("Câble", "noir 2 m, câble du bureau…", cable, cables) { cable = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 FilledTonalButton(onClick = { onRename(charger, cable) }, enabled = changed) { Text("Enregistrer les noms") }
                 OutlinedButton(onClick = onDelete) { Text("Supprimer") }
             }

@@ -17,17 +17,17 @@ import androidx.compose.ui.unit.dp
 private val sections = listOf(
     "La même fiche, des câbles différents" to
         "La forme USB-C ne dit rien du câble. Certains ne transportent que les données lentes de l'USB 2.0, d'autres " +
-        "vont jusqu'à 80 Gb/s. Beaucoup de câbles vendus pour la charge sont dans le premier cas, et c'est suffisant " +
+        "vont jusqu'à 80\u00A0Gb/s. Beaucoup de câbles vendus pour la charge sont dans le premier cas, et c'est suffisant " +
         "pour charger.",
     "Combien de watts passent" to
-        "Un câble USB-C vers USB-C accepte au moins 60 W (3 A). Au-delà, il lui faut une puce d'identification et une " +
-        "tenue à 5 A. Les câbles actuels de ce type sont marqués 240 W, les plus anciens 100 W.",
+        "Un câble USB-C vers USB-C accepte au moins 60\u00A0W (3\u00A0A). Au-delà, il lui faut une puce d'identification et une " +
+        "tenue à 5\u00A0A. Les câbles actuels de ce type sont marqués 240\u00A0W, les plus anciens 100\u00A0W.",
     "Qui décide de la puissance" to
-        "Le chargeur propose, le téléphone choisit. Un chargeur de 65 W ne force pas un téléphone limité à 25 W. " +
+        "Le chargeur propose, le téléphone choisit. Un chargeur de 65\u00A0W ne force pas un téléphone limité à 25\u00A0W. " +
         "Certaines charges rapides de marque ne marchent qu'avec le chargeur et le câble de cette marque.",
     "Pourquoi la charge ralentit" to
-        "Au-delà de 80 % environ, ou quand il chauffe, le téléphone réduit la puissance pour ménager sa batterie. " +
-        "Pour comparer deux câbles, mesurez sous 50 %, avec le même chargeur.",
+        "Au-delà de 80\u00A0% environ, ou quand il chauffe, le téléphone réduit la puissance pour ménager sa batterie. " +
+        "Pour comparer deux câbles, mesurez sous 50\u00A0%, avec le même chargeur.",
     "Pourquoi l'appli affiche moins que le chargeur" to
         "L'appli lit ce qui entre dans la batterie. L'écran, le processeur et la chaleur consomment le reste.",
     "Quand changer un câble" to
