@@ -25,7 +25,9 @@ function fill(template: string, values: string[]): string {
 /** Texte de l'interface ; `{}` y est remplacé par les valeurs, dans l'ordre. */
 export function t(text: string, ...values: (string | number)[]): string {
   const template = current.lang === 'en' ? (client[text] ?? server[text] ?? text) : text;
-  return fill(template, values.map(String));
+  const out = fill(template, values.map(String));
+  // En français, la ponctuation double ne passe pas seule à la ligne.
+  return current.lang === 'fr' ? out.replace(/ (?=[:;?!»%])/g, '\u00A0').replace(/« /g, '«\u00A0') : out;
 }
 
 /** Les textes à trous du serveur, du plus précis au plus vague. */

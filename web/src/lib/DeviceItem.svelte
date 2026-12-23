@@ -47,8 +47,10 @@
 </div>
 
 <style>
+  /* minmax(0, …) : sans lui, un nom long élargit la carte au lieu d'être coupé. */
   .device {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
   .row {
@@ -84,6 +86,8 @@
     white-space: nowrap;
   }
   .tag {
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 12px;
     color: var(--md-sys-color-on-surface-variant);
   }
@@ -142,6 +146,7 @@
     padding-left: 18px;
     border-left: 2px solid var(--md-sys-color-outline-variant);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 </style>

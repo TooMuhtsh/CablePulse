@@ -64,7 +64,7 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 16px;
   }
   .card {
@@ -73,6 +73,7 @@
     border-radius: 16px;
     padding: 16px;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
     align-content: start;
   }
@@ -87,6 +88,7 @@
   }
   header > div {
     flex: 1;
+    min-width: 0;
   }
   h3 {
     margin: 0;
@@ -101,6 +103,7 @@
     color: var(--md-sys-color-on-surface-variant);
   }
   .where {
+    text-align: right;
     font-size: 12px;
     color: var(--md-sys-color-outline);
   }
@@ -114,6 +117,7 @@
   }
   .devices {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
   .free {

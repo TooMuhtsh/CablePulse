@@ -49,6 +49,7 @@
     background: var(--md-sys-color-surface-container-low);
     border: 1px solid var(--md-sys-color-outline-variant);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   h3 {
@@ -91,6 +92,8 @@
     min-width: 48px;
   }
   .title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 500;
   }
   .ids {
@@ -100,7 +103,7 @@
   dl {
     margin: 0 0 8px 26px;
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: minmax(auto, max-content) minmax(0, 1fr);
     gap: 3px 14px;
     font-size: 13px;
   }
@@ -109,6 +112,7 @@
   }
   dd {
     margin: 0;
+    overflow-wrap: anywhere;
   }
   .children {
     margin-left: 12px;
