@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use cablepulse_audit::cable_test::CableVerdict;
 use cablepulse_audit::probe_test::{self, ProbeMeasurements, ZoneCheck};
 use cablepulse_collect::Options;
-use cablepulse_model::Report;
+use cablepulse_model::{ConnectionProblem, Report};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -34,6 +34,13 @@ const BEND: Duration = Duration::from_secs(10);
 const BUCKET: Duration = Duration::from_millis(250);
 /// Une tranche sous cette part du débit normal est une chute de débit.
 const STALL_RATIO: f64 = 0.25;
+/// Tant de coupures sur cette durée, pendant la recherche : la liaison est
+/// instable, inutile de chercher plus longtemps. Activer le partage de
+/// connexion ou rebrancher le câble n'en produit que quelques-unes.
+const CUTS_WINDOW: Duration = Duration::from_secs(30);
+const CUTS_UNSTABLE: u32 = 8;
+/// Dès ce nombre, l'utilisateur est prévenu.
+const CUTS_WARNING: u32 = 3;
 /// Zones pliées tour à tour, avec la consigne affichée.
 const ZONES: [(&str, &str); 2] = [
     (
@@ -139,6 +146,46 @@ struct Session {
     cancel: Arc<AtomicBool>,
 }
 
+/// Ce que donne la recherche du téléphone.
+enum Search {
+    Found(TcpStream, SocketAddr),
+    /// L'appareil disparaît et revient sans cesse : coupures, secondes.
+    Unstable(u32, u64),
+}
+
+/// Coupures récentes d'appareils USB, d'après le compteur du veilleur.
+#[derive(Default)]
+struct Cuts {
+    /// Instants des relevés où le compteur a monté, et de combien.
+    seen: Vec<(Instant, u32)>,
+    last: u64,
+}
+
+impl Cuts {
+    fn new(count: u64) -> Self {
+        Cuts {
+            seen: Vec::new(),
+            last: count,
+        }
+    }
+
+    /// Nombre de coupures sur la dernière fenêtre, et durée qu'elles couvrent.
+    fn update(&mut self, count: u64, now: Instant) -> (u32, u64) {
+        let new = count.saturating_sub(self.last) as u32;
+        self.last = count;
+        if new > 0 {
+            self.seen.push((now, new));
+        }
+        self.seen
+            .retain(|(at, _)| now.duration_since(*at) < CUTS_WINDOW);
+        let span = self
+            .seen
+            .first()
+            .map_or(0, |(at, _)| now.duration_since(*at).as_secs());
+        (self.seen.iter().map(|(_, n)| n).sum(), span.max(1))
+    }
+}
+
 /// Erreur qui met fin au test (message pour l'utilisateur).
 type Fail = String;
 
@@ -166,7 +213,14 @@ impl Session {
     }
 
     fn run(self) -> Result<(CableVerdict, Report), Fail> {
-        let (stream, address) = self.search()?;
+        let (stream, address) = match self.search()? {
+            Search::Found(stream, address) => (stream, address),
+            Search::Unstable(cuts, seconds) => {
+                let report = cablepulse_collect::collect(&self.options)
+                    .map_err(|e| format!("Analyse impossible : {e}"))?;
+                return Ok((probe_test::unstable_link(cuts, seconds), report));
+            }
+        };
         let mut control = Control::new(stream)?;
 
         control.send(&json!({
@@ -297,10 +351,16 @@ impl Session {
 
     /// Cherche une sonde sur les partages de connexion USB, jusqu'à la
     /// trouver ou jusqu'au délai.
-    fn search(&self) -> Result<(TcpStream, SocketAddr), Fail> {
+    fn search(&self) -> Result<Search, Fail> {
         let started = Instant::now();
+        let mut cuts = Cuts::new(cablepulse_collect::watch::removals());
         loop {
             self.cancelled()?;
+            let (count, seconds) =
+                cuts.update(cablepulse_collect::watch::removals(), Instant::now());
+            if count >= CUTS_UNSTABLE {
+                return Ok(Search::Unstable(count, seconds));
+            }
             let (candidates, adapters) = candidates();
             let mut seen = Vec::new();
             for candidate in &candidates {
@@ -313,13 +373,22 @@ impl Session {
                 match TcpStream::connect_timeout(&candidate.address, Duration::from_millis(800)) {
                     Ok(stream) => {
                         self.set_detail(None, None);
-                        return Ok((stream, candidate.address));
+                        return Ok(Search::Found(stream, candidate.address));
                     }
                     Err(e) if candidate.usb => seen.push((candidate, e.kind())),
                     Err(_) => {}
                 }
             }
-            let (detail, action) = search_detail(&seen, &adapters);
+            let (detail, action) = if count >= CUTS_WARNING {
+                (
+                    format!(
+                        "Liaison instable : {count} coupures en {seconds} s. Le câble ou un connecteur fait sans doute mauvais contact."
+                    ),
+                    None,
+                )
+            } else {
+                search_detail(&seen, &adapters, || self.unrecognised_port())
+            };
             self.set_detail(Some(detail.clone()), action);
             if started.elapsed() > SEARCH_TIMEOUT {
                 return Err(format!(
@@ -328,6 +397,19 @@ impl Session {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+
+    /// Prise où un appareil est branché sans que le système puisse le lire.
+    fn unrecognised_port(&self) -> Option<String> {
+        let options = Options {
+            light: true,
+            ..self.options.clone()
+        };
+        let report = cablepulse_collect::collect(&options).ok()?;
+        report
+            .devices()
+            .find(|d| d.problem == Some(ConnectionProblem::EnumerationFailed))
+            .map(|d| d.location.clone())
     }
 
     fn set_detail(&self, detail: Option<String>, action: Option<&'static str>) {
@@ -448,8 +530,13 @@ fn candidates() -> (Vec<Candidate>, Vec<String>) {
     let mut all = cablepulse_collect::network::adapters();
     all.retain(|a| !a.description.contains("Loopback"));
     all.sort_by_key(|a| (!a.usb_tether, !a.up));
-    // Toutes les cartes figurent dans le diagnostic, avec leur état.
-    let summaries = all.iter().map(|a| a.summary()).collect();
+    // Les cartes sans rapport (VPN, machines virtuelles…) ne feraient que
+    // noyer le diagnostic.
+    let summaries = all
+        .iter()
+        .filter(|a| a.usb_tether)
+        .map(|a| a.summary())
+        .collect();
     // Les cartes de partage sont essayées quel que soit leur état : une carte
     // « inconnue » ou « en attente » peut tout de même joindre le téléphone.
     let adapters: Vec<_> = all.into_iter().filter(|a| a.up || a.usb_tether).collect();
@@ -483,18 +570,27 @@ fn candidates() -> (Vec<Candidate>, Vec<String>) {
 }
 
 /// Explique l'état de la recherche, d'après les cartes du partage USB vues,
-/// suivi de la liste des cartes actives.
+/// suivi de l'état de ces cartes.
 fn search_detail(
     seen: &[(&Candidate, std::io::ErrorKind)],
     adapters: &[String],
+    unrecognised_port: impl Fn() -> Option<String>,
 ) -> (String, Option<&'static str>) {
     let mut action = None;
     let head = match seen.first() {
         None => {
-            let (text, a) =
-                no_tether_adapter(&cablepulse_collect::network::usb_network_functions());
-            action = a;
-            text
+            let functions = cablepulse_collect::network::usb_network_functions();
+            if functions.is_empty()
+                && let Some(port) = unrecognised_port()
+            {
+                format!(
+                    "Un appareil est branché sur la prise {port}, mais l'ordinateur n'arrive pas à le lire : débranchez-le, puis essayez un autre câble."
+                )
+            } else {
+                let (text, a) = no_tether_adapter(&functions);
+                action = a;
+                text
+            }
         }
         Some((candidate, error)) => {
             let label = &candidate.label;
@@ -831,5 +927,22 @@ mod tests {
     fn stalls_fall_back_on_the_median() {
         let buckets = [0, 0, 800, 800, 50, 800, 800, 0];
         assert_eq!(stalls(&buckets, None), 1);
+    }
+
+    #[test]
+    fn repeated_cuts_are_counted_over_a_window() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let mut cuts = Cuts::new(5);
+        assert_eq!(cuts.update(5, at(0)).0, 0);
+        // Un rebranchement, isolé, sort de la fenêtre.
+        assert_eq!(cuts.update(6, at(2)).0, 1);
+        assert_eq!(cuts.update(6, at(40)).0, 0);
+        // Câble qui lâche deux fois par relevé.
+        let mut last = (0, 0);
+        for i in 1..=4 {
+            last = cuts.update(6 + 2 * i, at(40 + 2 * i));
+        }
+        assert_eq!(last, (CUTS_UNSTABLE, 6));
     }
 }

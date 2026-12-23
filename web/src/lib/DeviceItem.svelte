@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import DeviceItem from './DeviceItem.svelte';
   import Icon from './Icon.svelte';
   import { speedRatio, type DeviceView } from './api';
@@ -8,17 +9,17 @@
 </script>
 
 <div class="device">
-  <button class="row" title="Voir la fiche complète" onclick={() => (selection.device = device)}>
+  <button class="row" title={t('Voir la fiche complète')} onclick={() => (selection.device = device)}>
     <Icon name={device.is_hub ? 'hub' : 'usb'} size={20} />
     <div class="name">
       <span class="title">{device.name}</span>
-      {#if device.is_hub}<span class="tag">hub ou dock</span>{/if}
+      {#if device.is_hub}<span class="tag">{t('hub ou dock')}</span>{/if}
     </div>
     <span class="speed {device.verdict}">
       {#if device.verdict === 'problem'}
-        <Icon name="error" size={16} /> problème de connexion
+        <Icon name="error" size={16} /> {t('problème de connexion')}
       {:else}
-        {device.speed ?? 'vitesse inconnue'}
+        {device.speed ?? t('vitesse inconnue')}
         {#if device.verdict === 'at_max'}<Icon name="checkCircle" size={16} />{/if}
         {#if device.verdict === 'below'}<Icon name="warning" size={16} />{/if}
       {/if}
@@ -26,14 +27,14 @@
     <Icon name="chevronRight" size={18} />
   </button>
   {#if device.speed_mbps && !device.is_hub}
-    <div class="gauge" title="Échelle logarithmique de 12 Mb/s à 80 Gb/s">
+    <div class="gauge" title={t('Échelle logarithmique de 12 Mb/s à 80 Gb/s')}>
       <div class="fill {device.verdict}" style:width="{speedRatio(device.speed_mbps) * 100}%"></div>
       {#if device.max_mbps && device.max_mbps > device.speed_mbps}
         <div class="max" style:left="{speedRatio(device.max_mbps) * 100}%"></div>
       {/if}
     </div>
     {#if device.verdict === 'below'}
-      <p class="hint">{device.name} {device.verdict_label} : le câble ou la prise le ralentit.</p>
+      <p class="hint">{t('{} {} : le câble ou la prise le ralentit.', device.name, device.verdict_label ?? '')}</p>
     {/if}
   {/if}
   {#if device.children.length}
@@ -46,8 +47,10 @@
 </div>
 
 <style>
+  /* minmax(0, …) : sans lui, un nom long élargit la carte au lieu d'être coupé. */
   .device {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
   .row {
@@ -83,6 +86,8 @@
     white-space: nowrap;
   }
   .tag {
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 12px;
     color: var(--md-sys-color-on-surface-variant);
   }
@@ -141,6 +146,7 @@
     padding-left: 18px;
     border-left: 2px solid var(--md-sys-color-outline-variant);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 </style>

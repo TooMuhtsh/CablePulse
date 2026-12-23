@@ -22,6 +22,8 @@ data class ChargeMeasure(
     val usbData: Boolean,
     /** Coupures de l'alimentation pendant la mesure. */
     val powerCuts: Int,
+    /** Puissance imprimée sur le chargeur, saisie par l'utilisateur. */
+    val announcedWatts: Int? = null,
 )
 
 /** Une zone du câble pendant le test des faux contacts. */
@@ -80,16 +82,17 @@ fun chargeVerdict(m: ChargeMeasure, best: Comparison?): ProbeEvent.Verdict {
         add("Source" to sourceLabel(m.plugged, m.usbData))
         add("Courant reçu" to if (m.medianUa > 0) formatAmps(m.medianUa) else "aucun")
         if (m.maxUa > 0) add("Variation" to "${formatAmps(m.minUa.coerceAtLeast(0))} à ${formatAmps(m.maxUa)}")
+        m.announcedWatts?.let { add("Annoncé par le chargeur" to "$it\u00A0W") }
         watts?.let { add("Puissance reçue par la batterie" to "≈ ${formatWatts(it)}") }
-        m.levelPercent?.let { add("Batterie" to "$it %") }
-        m.temperatureC?.let { add("Température" to String.format(Locale.FRANCE, "%.1f °C", it)) }
+        m.levelPercent?.let { add("Batterie" to "$it\u00A0%") }
+        m.temperatureC?.let { add("Température" to String.format(Locale.FRANCE, "%.1f\u00A0°C", it)) }
         if (m.powerCuts > 0) add("Coupures" to "${m.powerCuts}")
         if (best != null && m.medianUa > 0) {
             val diff = ((m.medianUa - best.medianUa) * 100 / best.medianUa).toInt()
             add(
                 "Par rapport au meilleur" to when {
                     m.medianUa >= best.medianUa -> "meilleur résultat"
-                    else -> "$diff % (${best.label} : ${formatAmps(best.medianUa)})"
+                    else -> "$diff\u00A0% (${best.label} : ${formatAmps(best.medianUa)})"
                 },
             )
         }
@@ -99,18 +102,19 @@ fun chargeVerdict(m: ChargeMeasure, best: Comparison?): ProbeEvent.Verdict {
         m.powerCuts > 0 ->
             "La charge s'est coupée pendant la mesure : faux contact probable. Lancez le test des faux contacts."
         full && m.medianUa <= 0 ->
-            "La batterie est pleine : refaites la mesure quand elle sera descendue sous 50 %."
+            "La batterie est pleine : refaites la mesure quand elle sera descendue sous 50\u00A0%."
         (m.levelPercent ?: 0) >= 80 ->
-            "Batterie à ${m.levelPercent} % : le téléphone ralentit la charge au-delà de 80 %. Pour comparer des câbles, mesurez sous 50 %."
+            "Batterie à ${m.levelPercent}\u00A0% : le téléphone ralentit la charge au-delà de 80\u00A0%. Pour comparer des câbles, mesurez sous 50\u00A0%."
         (m.temperatureC ?: 0.0) >= 40 ->
             "Le téléphone est chaud : il ralentit la charge pour se protéger. Laissez-le refroidir avant de comparer."
         m.plugged == "usb" && !m.usbData ->
-            "Le téléphone ne voit qu'une prise USB simple (0,5 A au plus) : chargeur basique, ou câble qui bloque la charge rapide. Essayez un autre câble sur ce chargeur pour les départager."
+            "Le téléphone ne voit qu'une prise USB simple (0,5\u00A0A au plus) : chargeur basique, ou câble qui bloque la charge rapide. Essayez un autre câble sur ce chargeur pour les départager."
         m.plugged == "usb" ->
             "Un port d'ordinateur limite la charge : mesurez sur un chargeur pour juger le câble."
         best != null && m.medianUa < best.medianUa * 7 / 10 ->
             "Ce câble charge nettement moins vite que le meilleur mesuré sur ce chargeur : c'est lui qui limite."
-        else -> null
+        // En dernier : les autres causes expliquent mieux un écart.
+        else -> announcedComparison(m.announcedWatts, watts)
     }
 
     val (severity, title) = when {
@@ -196,6 +200,6 @@ fun sourceLabel(plugged: String?, usbData: Boolean): String = when (plugged) {
 }
 
 fun formatAmps(ua: Long): String =
-    if (ua >= 1_000_000) String.format(Locale.FRANCE, "%.2f A", ua / 1_000_000.0) else "${ua / 1000} mA"
+    if (ua >= 1_000_000) String.format(Locale.FRANCE, "%.2f\u00A0A", ua / 1_000_000.0) else "${ua / 1000}\u00A0mA"
 
-fun formatWatts(w: Double): String = String.format(Locale.FRANCE, "%.1f W", w)
+fun formatWatts(w: Double): String = String.format(Locale.FRANCE, "%.1f\u00A0W", w)

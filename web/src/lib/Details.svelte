@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import type { DeviceView, Presentation } from './api';
 
@@ -33,7 +34,7 @@
     {#if c.ports.length || c.internal_ports}
       <ul class="ports">
         {#each c.ports as port (port)}<li>{port}</li>{/each}
-        {#if c.internal_ports}<li class="muted">+ {c.internal_ports} port(s) interne(s)</li>{/if}
+        {#if c.internal_ports}<li class="muted">{t('+ {} port(s) interne(s)', c.internal_ports)}</li>{/if}
       </ul>
     {/if}
     {#each c.devices as d (d.location)}{@render device(d)}{/each}
@@ -48,6 +49,7 @@
     background: var(--md-sys-color-surface-container-low);
     border: 1px solid var(--md-sys-color-outline-variant);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   h3 {
@@ -90,6 +92,8 @@
     min-width: 48px;
   }
   .title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 500;
   }
   .ids {
@@ -99,7 +103,7 @@
   dl {
     margin: 0 0 8px 26px;
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: minmax(auto, max-content) minmax(0, 1fr);
     gap: 3px 14px;
     font-size: 13px;
   }
@@ -108,6 +112,7 @@
   }
   dd {
     margin: 0;
+    overflow-wrap: anywhere;
   }
   .children {
     margin-left: 12px;

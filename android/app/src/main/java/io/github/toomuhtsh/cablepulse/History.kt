@@ -63,18 +63,33 @@ fun bestCharge(history: List<Measurement>, charger: String?): Comparison? =
  * chargeurs mesurés avec au moins deux câbles différents apparaissent.
  */
 fun cableRanking(history: List<Measurement>): List<Pair<String, List<Pair<String, Long>>>> =
+    ranking(history, { it.charger }, { it.cable }, "câble sans nom")
+
+/**
+ * Classement des chargeurs par câble nommé : l'inverse du précédent. À câble
+ * égal, c'est bien le chargeur qui fait la différence.
+ */
+fun chargerRanking(history: List<Measurement>): List<Pair<String, List<Pair<String, Long>>>> =
+    ranking(history, { it.cable }, { it.charger }, "chargeur sans nom")
+
+private fun ranking(
+    history: List<Measurement>,
+    fixed: (Measurement) -> String?,
+    compared: (Measurement) -> String?,
+    unnamed: String,
+): List<Pair<String, List<Pair<String, Long>>>> =
     history
-        .filter { it.kind == MeasurementKind.Charge && it.charger != null && (it.medianUa ?: 0) > 0 }
-        .groupBy { it.charger!!.trim().lowercase() }
+        .filter { it.kind == MeasurementKind.Charge && fixed(it) != null && (it.medianUa ?: 0) > 0 }
+        .groupBy { fixed(it)!!.trim().lowercase() }
         .mapNotNull { (_, entries) ->
-            val cables = entries
-                .groupBy { it.cable?.trim()?.lowercase() }
+            val ranked = entries
+                .groupBy { compared(it)?.trim()?.lowercase() }
                 .map { (_, same) ->
                     val best = same.maxBy { it.medianUa!! }
-                    (best.cable ?: "câble sans nom") to best.medianUa!!
+                    (compared(best) ?: unnamed) to best.medianUa!!
                 }
                 .sortedByDescending { it.second }
-            if (cables.size < 2) null else entries.last().charger!! to cables
+            if (ranked.size < 2) null else fixed(entries.last())!! to ranked
         }
 
 /** Noms déjà employés, du plus récent au plus ancien, sans doublon. */
@@ -129,7 +144,7 @@ private fun legacyVerdict(medianUa: Long, level: Int?, plugged: String?): ProbeE
     val facts = listOfNotNull(
         "Source" to sourceLabel(plugged, false),
         "Courant reçu" to formatAmps(medianUa),
-        level?.let { "Batterie" to "$it %" },
+        level?.let { "Batterie" to "$it\u00A0%" },
     )
     return ProbeEvent.Verdict(
         severity = if (tone == "good") "ok" else "warning",

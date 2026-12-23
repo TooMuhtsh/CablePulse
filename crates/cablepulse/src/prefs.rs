@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+const PREFERENCES: &str = "preferences.json";
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -40,13 +42,60 @@ impl Theme {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// Langue de l'interface. Les textes naissent en français ; la fenêtre les
+/// traduit (web/src/lib/i18n).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lang {
+    Fr,
+    En,
+}
+
+impl Lang {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "fr" => Some(Lang::Fr),
+            "en" => Some(Lang::En),
+            _ => None,
+        }
+    }
+
+    pub fn attribute(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+        }
+    }
+}
+
+fn enabled() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Prefs {
     #[serde(default)]
     pub theme: Theme,
+    /// Absente tant que la fenêtre n'a pas donné celle du système.
+    #[serde(default)]
+    pub lang: Option<Lang>,
+    /// Notification au branchement, fenêtre en arrière-plan.
+    #[serde(default = "enabled")]
+    pub notifications: bool,
 }
 
-fn path() -> Option<PathBuf> {
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            theme: Theme::Auto,
+            lang: None,
+            notifications: true,
+        }
+    }
+}
+
+/// Un fichier du dossier de configuration de l'utilisateur.
+pub fn file(name: &str) -> Option<PathBuf> {
     let dir = if cfg!(windows) {
         PathBuf::from(std::env::var_os("APPDATA")?).join("CablePulse")
     } else {
@@ -55,24 +104,32 @@ fn path() -> Option<PathBuf> {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?
             .join("cablepulse")
     };
-    Some(dir.join("preferences.json"))
+    Some(dir.join(name))
 }
 
 /// Préférences enregistrées, ou valeurs par défaut (fichier absent ou illisible).
 pub fn load() -> Prefs {
-    path()
+    file(PREFERENCES)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
 pub fn save(prefs: &Prefs) -> io::Result<()> {
-    let path = path().ok_or_else(|| io::Error::other("dossier de configuration introuvable"))?;
+    write(PREFERENCES, prefs)
+}
+
+/// Écrit à côté puis renomme : une coupure ne laisse pas de fichier tronqué.
+pub fn write(name: &str, value: &impl Serialize) -> io::Result<()> {
+    let path =
+        file(name).ok_or_else(|| io::Error::other("dossier de configuration introuvable"))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let json = serde_json::to_string_pretty(prefs).map_err(io::Error::other)?;
-    std::fs::write(path, json)
+    let json = serde_json::to_string_pretty(value).map_err(io::Error::other)?;
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, json)?;
+    std::fs::rename(temporary, path)
 }
 
 #[cfg(test)]
@@ -83,6 +140,10 @@ mod tests {
     fn unknown_or_missing_fields_fall_back_to_defaults() {
         let prefs: Prefs = serde_json::from_str("{}").unwrap();
         assert_eq!(prefs.theme, Theme::Auto);
+        assert_eq!(prefs.lang, None);
+        assert!(prefs.notifications);
+        assert_eq!(Lang::parse("en"), Some(Lang::En));
+        assert_eq!(Lang::parse("de"), None);
         let prefs: Prefs = serde_json::from_str(r#"{"theme":"dark","autre":1}"#).unwrap();
         assert_eq!(prefs.theme, Theme::Dark);
         assert_eq!(Theme::parse("light"), Some(Theme::Light));

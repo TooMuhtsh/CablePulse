@@ -4,8 +4,10 @@
 // double-clic (les modes texte se rattachent au terminal appelant).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod cards;
 mod export;
 mod gui;
+mod notify;
 mod platform;
 mod prefs;
 mod probe;

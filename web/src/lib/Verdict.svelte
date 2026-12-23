@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import Scores from './Scores.svelte';
   import { verdictLook, type CableVerdict } from './api';
@@ -7,6 +8,48 @@
   let { verdict }: { verdict: CableVerdict } = $props();
 
   let look = $derived(verdictLook(verdict));
+  /** Critères, leurs notes et ce qu'elles veulent dire. */
+  const legend: [string, [string, string][]][] = [
+    [
+      'Transfert',
+      [
+        ['Excellent', "vitesse maximale de l'appareil (USB 3)"],
+        ['Bon', "l'appareil n'est pas USB 3"],
+        ['Moyen', 'USB 3 sous le maximum'],
+        ['Limité', 'bloqué en USB 2.0'],
+        ['Instable, Défaillant', 'coupures ou erreurs'],
+        ['Aucun', 'pas de données'],
+      ],
+    ],
+    [
+      'Charge',
+      [
+        ['Rapide', "à partir de 1,5 A, mesuré par le téléphone"],
+        ['Normale', 'de 0,5 à 1,5 A'],
+        ['Lente', 'moins de 0,5 A'],
+        ['', 'Elle dépend aussi de la prise et du niveau de batterie. Comparez les câbles dans les mêmes conditions.'],
+      ],
+    ],
+    [
+      'Contacts',
+      [
+        ['Solides', 'rien ne bouge quand on plie le câble'],
+        ['Fragiles', 'le débit ou la charge faiblit un instant'],
+        ['Faux contact', 'la charge ou la liaison se coupe'],
+      ],
+    ],
+    [
+      'Général',
+      [
+        ['Bon câble', 'données et charge'],
+        ['Usage limité', 'charge et petits appareils'],
+        ['À surveiller', 'contacts fragiles'],
+        ['Charge seulement', 'pas de données'],
+        ['À éviter', 'liaison défaillante ou faux contact'],
+      ],
+    ],
+  ];
+
   let scored = $derived((verdict.scores?.length ?? 0) > 0);
 </script>
 
@@ -22,7 +65,7 @@
       <p class="advice"><Icon name="info" size={18} /> {verdict.advice}</p>
     {/if}
     <details>
-      <summary>Détails</summary>
+      <summary>{t('Détails')}</summary>
       {#if verdict.facts?.length}
         <dl>
           {#each verdict.facts as f, i (i)}
@@ -40,31 +83,16 @@
 </article>
 
 <details class="legend">
-  <summary>Comment lire ces notes</summary>
+  <summary>{t('Comment lire ces notes')}</summary>
   <dl>
-    <dt>Transfert</dt>
-    <dd>
-      <strong>Excellent</strong> : vitesse maximale de l'appareil (USB 3) · <strong>Bon</strong> : l'appareil n'est pas
-      USB 3 · <strong>Moyen</strong> : USB 3 sous le maximum · <strong>Limité</strong> : bloqué en USB 2.0 ·
-      <strong>Instable</strong>, <strong>Défaillant</strong> : coupures ou erreurs · <strong>Aucun</strong> : pas de données.
-    </dd>
-    <dt>Charge</dt>
-    <dd>
-      Mesurée par le téléphone : <strong>Rapide</strong> ≥ 1,5 A · <strong>Normale</strong> de 0,5 à 1,5 A ·
-      <strong>Lente</strong> &lt; 0,5 A. Elle dépend aussi de la prise et du niveau de batterie : comparez les câbles dans les mêmes
-      conditions.
-    </dd>
-    <dt>Contacts</dt>
-    <dd>
-      Le câble plié près de chaque fiche : <strong>Solides</strong> : rien ne bouge · <strong>Fragiles</strong> : le débit ou la
-      charge faiblit un instant · <strong>Faux contact</strong> : la charge ou la liaison se coupe.
-    </dd>
-    <dt>Général</dt>
-    <dd>
-      <strong>Bon câble</strong> : données et charge · <strong>Usage limité</strong> : charge et petits appareils ·
-      <strong>À surveiller</strong> : contacts fragiles · <strong>Charge seulement</strong> : pas de données ·
-      <strong>À éviter</strong> : liaison défaillante ou faux contact.
-    </dd>
+    {#each legend as [criterion, ratings] (criterion)}
+      <dt>{t(criterion)}</dt>
+      <dd>
+        {#each ratings as [rating, meaning], i (i)}
+          {i ? ' · ' : ''}{#if rating}<strong>{rating.split(', ').map((r) => t(r)).join(', ')}</strong>{t(' : ')}{/if}{t(meaning)}
+        {/each}
+      </dd>
+    {/each}
   </dl>
 </details>
 

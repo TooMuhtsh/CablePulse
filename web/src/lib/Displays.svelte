@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import type { Presentation } from './api';
 
@@ -6,7 +7,7 @@
 </script>
 
 {#if !p.displays.length}
-  <p class="empty">Aucun écran détecté.</p>
+  <p class="empty">{t('Aucun écran détecté.')}</p>
 {/if}
 <div class="grid">
   {#each p.displays as d, i (i)}
@@ -15,24 +16,24 @@
         <Icon name="monitor" size={28} />
         <div>
           <h3>{d.name}</h3>
-          <p class="sub">{d.connection ?? 'liaison inconnue'}</p>
+          <p class="sub">{d.connection ?? t('liaison inconnue')}</p>
         </div>
       </header>
       <dl>
-        {#if d.mode}<dt>Mode actuel</dt><dd>{d.mode}{d.mirrored ? ' · affichage dupliqué' : ''}</dd>{/if}
-        {#if d.native}<dt>Mode natif</dt><dd>{d.native}{d.below_native ? ' · non utilisé' : ''}</dd>{/if}
-        {#if d.transport}<dt>Sortie</dt><dd>{d.transport}</dd>{/if}
-        {#if d.gpu}<dt>Carte graphique</dt><dd>{d.gpu}</dd>{/if}
+        {#if d.mode}<dt>{t('Mode actuel')}</dt><dd>{d.mode}{d.mirrored ? t(' · affichage dupliqué') : ''}</dd>{/if}
+        {#if d.native}<dt>{t('Mode natif')}</dt><dd>{d.native}{d.below_native ? t(' · non utilisé') : ''}</dd>{/if}
+        {#if d.transport}<dt>{t('Sortie')}</dt><dd>{d.transport}</dd>{/if}
+        {#if d.gpu}<dt>{t('Carte graphique')}</dt><dd>{d.gpu}</dd>{/if}
       </dl>
       {#if d.link}
         <div class="link">
           <div class="link-head">
-            <span>Lien DisplayPort : <strong>{d.link.label}</strong></span>
+            <span>{t('Lien DisplayPort : ')}<strong>{d.link.label}</strong></span>
             {#if d.link.max}<span class="sub">max. {d.link.max}</span>{/if}
           </div>
           {#if d.link.usage_percent !== null}
             <md-linear-progress value={Math.min(1, d.link.usage_percent / 100)}></md-linear-progress>
-            <p class="sub">Le mode actuel occupe {d.link.usage_percent} % du lien.</p>
+            <p class="sub">{t('Le mode actuel occupe {} % du lien.', d.link.usage_percent)}</p>
           {/if}
         </div>
       {/if}
@@ -44,7 +45,7 @@
   <section class="card usb4">
     <h3><Icon name="bolt" size={20} /> USB4 / Thunderbolt</h3>
     {#each p.usb4 as r (r.name)}
-      <p>{r.name} : {r.role}</p>
+      <p>{r.name}{t(' : ')}{r.role}</p>
     {/each}
   </section>
 {/if}
@@ -52,7 +53,7 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 16px;
   }
   .card {

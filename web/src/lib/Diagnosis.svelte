@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import type { IconName } from './icons';
   import type { Level, Presentation } from './api';
@@ -12,8 +13,8 @@
   <article class="finding ok">
     <Icon name="checkCircle" size={28} />
     <div>
-      <h3>Aucun problème détecté</h3>
-      <p>Les appareils branchés fonctionnent à la vitesse attendue. Pour vérifier un câble précis, utilisez « Tester un câble ».</p>
+      <h3>{t('Aucun problème détecté')}</h3>
+      <p>{t('Les appareils branchés fonctionnent à la vitesse attendue. Pour vérifier un câble précis, utilisez « Tester un câble ».')}</p>
     </div>
   </article>
 {/if}
@@ -32,12 +33,12 @@
 
 {#if p.link_diagnostics}
   <section class="card">
-    <h3><Icon name="radar" size={20} /> Diagnostic approfondi ({p.link_diagnostics.duration_s} s d'écoute)</h3>
+    <h3><Icon name="radar" size={20} /> {t("Diagnostic approfondi ({} s d'écoute)", p.link_diagnostics.duration_s)}</h3>
     {#if !p.link_diagnostics.ports.length}
-      <p>Aucun branchement USB détecté pendant l'écoute.</p>
+      <p>{t("Aucun branchement USB détecté pendant l'écoute.")}</p>
     {:else}
       <table>
-        <thead><tr><th>Prise</th><th>Appareil</th><th>Branchements reconnus</th><th>Erreurs de lien</th></tr></thead>
+        <thead><tr><th>{t('Prise')}</th><th>{t('Appareil')}</th><th>{t('Branchements reconnus')}</th><th>{t('Erreurs de lien')}</th></tr></thead>
         <tbody>
           {#each p.link_diagnostics.ports as port, i (i)}
             <tr>
@@ -56,7 +57,7 @@
     {/if}
     {#if p.link_diagnostics.controller_errors > 0}
       <p class="bad">
-        {p.link_diagnostics.controller_errors} erreur(s) ou réinitialisation(s) d'un contrôleur USB pendant l'écoute.
+        {t("{} erreur(s) ou réinitialisation(s) d'un contrôleur USB pendant l'écoute.", p.link_diagnostics.controller_errors)}
       </p>
     {/if}
   </section>

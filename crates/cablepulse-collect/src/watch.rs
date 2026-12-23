@@ -12,6 +12,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Changements signalés depuis le démarrage du programme.
 static CHANGES: AtomicU64 = AtomicU64::new(0);
 
+/// Appareils USB disparus depuis le démarrage du programme.
+static REMOVALS: AtomicU64 = AtomicU64::new(0);
+
+/// Nombre d'appareils USB disparus (débranchement ou liaison coupée), tenu à
+/// jour tant qu'un [`ChangeWatcher`] existe.
+pub fn removals() -> u64 {
+    REMOVALS.load(Ordering::Relaxed)
+}
+
 pub struct ChangeWatcher {
     #[cfg(windows)]
     handles: Vec<windows_sys::Win32::Devices::DeviceAndDriverInstallation::HCMNOTIFICATION>,
@@ -30,8 +39,8 @@ impl ChangeWatcher {
 mod imp {
     use super::*;
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-        CM_NOTIFY_ACTION, CM_NOTIFY_EVENT_DATA, CM_NOTIFY_FILTER,
-        CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CM_Register_Notification,
+        CM_NOTIFY_ACTION, CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL, CM_NOTIFY_EVENT_DATA,
+        CM_NOTIFY_FILTER, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CM_Register_Notification,
         CM_Unregister_Notification, CR_SUCCESS, HCMNOTIFICATION,
     };
     use windows_sys::Win32::Devices::Display::GUID_DEVINTERFACE_MONITOR;
@@ -40,13 +49,17 @@ mod imp {
     };
 
     /// Appelé par le système, sur un fil à lui, à chaque arrivée ou départ.
+    /// Le contexte est non nul pour les appareils USB.
     unsafe extern "system" fn on_change(
         _notify: HCMNOTIFICATION,
-        _context: *const core::ffi::c_void,
-        _action: CM_NOTIFY_ACTION,
+        context: *const core::ffi::c_void,
+        action: CM_NOTIFY_ACTION,
         _data: *const CM_NOTIFY_EVENT_DATA,
         _size: u32,
     ) -> u32 {
+        if action == CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL && !context.is_null() {
+            REMOVALS.fetch_add(1, Ordering::Relaxed);
+        }
         CHANGES.fetch_add(1, Ordering::Relaxed);
         0
     }
@@ -54,10 +67,10 @@ mod imp {
     impl ChangeWatcher {
         pub fn start() -> Option<Self> {
             let mut handles = Vec::new();
-            for class in [
-                GUID_DEVINTERFACE_USB_DEVICE,
-                GUID_DEVINTERFACE_USB_HUB,
-                GUID_DEVINTERFACE_MONITOR,
+            for (class, is_device) in [
+                (GUID_DEVINTERFACE_USB_DEVICE, true),
+                (GUID_DEVINTERFACE_USB_HUB, false),
+                (GUID_DEVINTERFACE_MONITOR, false),
             ] {
                 let mut filter = CM_NOTIFY_FILTER {
                     cbSize: size_of::<CM_NOTIFY_FILTER>() as u32,
@@ -66,11 +79,12 @@ mod imp {
                 };
                 filter.u.DeviceInterface.ClassGuid = class;
                 let mut handle: HCMNOTIFICATION = std::ptr::null_mut();
-                // SAFETY: filtre initialisé, rappel sans contexte.
+                // SAFETY: filtre initialisé ; le contexte est un simple repère,
+                // jamais déréférencé.
                 let status = unsafe {
                     CM_Register_Notification(
                         &filter,
-                        std::ptr::null(),
+                        std::ptr::without_provenance(usize::from(is_device)),
                         Some(on_change),
                         &mut handle,
                     )
@@ -125,6 +139,11 @@ mod imp {
         items
     }
 
+    /// « 1-4.2 », et non une interface (« 1-4.2:1.0 ») ou une sortie vidéo.
+    fn is_device(item: &str) -> bool {
+        item.starts_with(|c: char| c.is_ascii_digit()) && !item.contains(':')
+    }
+
     impl ChangeWatcher {
         pub fn start() -> Option<Self> {
             let stop = Arc::new(AtomicBool::new(false));
@@ -137,6 +156,11 @@ mod imp {
                         std::thread::sleep(Duration::from_secs(1));
                         let now = snapshot();
                         if now != last {
+                            let gone = last
+                                .iter()
+                                .filter(|i| is_device(i) && !now.contains(i))
+                                .count();
+                            REMOVALS.fetch_add(gone as u64, Ordering::Relaxed);
                             CHANGES.fetch_add(1, Ordering::Relaxed);
                             last = now;
                         }

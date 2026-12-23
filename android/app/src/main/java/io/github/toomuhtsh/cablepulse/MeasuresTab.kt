@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
@@ -45,24 +46,58 @@ import java.util.Locale
 
 /** Onglet Mesures : classement des câbles par chargeur, puis toutes les mesures. */
 @Composable
-fun MeasuresTab(history: List<Measurement>, model: ProbeViewModel) {
+fun MeasuresTab(history: List<Measurement>, charges: List<ChargeSession>, model: ProbeViewModel) {
+    var selectedCharge by rememberSaveable { mutableStateOf<Long?>(null) }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
 
-    if (history.isEmpty()) {
+    if (history.isEmpty() && charges.isEmpty()) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Title("Aucune mesure pour l'instant")
                 Text(
                     "Chaque test est gardé ici, avec son détail. Nommez le chargeur et le câble dans l'onglet " +
-                        "Tester : les câbles mesurés sur un même chargeur sont alors classés.",
+                        "Tester : les câbles et les chargeurs sont alors classés.",
                 )
             }
         }
         return
     }
 
-    cableRanking(history).forEach { (charger, cables) -> RankingCard(charger, cables) }
+    cableRanking(history).forEach { (charger, cables) ->
+        RankingCard("Câbles sur « $charger »", cables, "Meilleure charge de chaque câble sur ce chargeur.")
+    }
+    chargerRanking(history).forEach { (cable, chargers) ->
+        RankingCard("Chargeurs avec « $cable »", chargers, "Meilleure charge de chaque chargeur avec ce câble.")
+    }
+
+    if (charges.isNotEmpty()) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Text(
+                    "Charges suivies",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                charges.asReversed().forEachIndexed { i, session ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ChargeRow(session, onClick = { selectedCharge = session.startMs })
+                }
+            }
+        }
+    }
+    charges.firstOrNull { it.startMs == selectedCharge }?.let { session ->
+        ChargeSheet(
+            session,
+            onDelete = {
+                model.deleteCharge(session.startMs)
+                selectedCharge = null
+            },
+            onDismiss = { selectedCharge = null },
+        )
+    }
+    if (history.isEmpty()) return
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
@@ -112,17 +147,17 @@ fun MeasuresTab(history: List<Measurement>, model: ProbeViewModel) {
     }
 }
 
-/** Les câbles d'un même chargeur, du plus rapide au plus lent. */
+/** Un classement, de la charge la plus rapide à la plus lente. */
 @Composable
-private fun RankingCard(charger: String, cables: List<Pair<String, Long>>) {
-    val best = cables.first().second
+private fun RankingCard(title: String, ranked: List<Pair<String, Long>>, note: String) {
+    val best = ranked.first().second
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Title("Câbles sur « $charger »")
-            cables.forEach { (cable, ua) ->
+            Title(title)
+            ranked.forEach { (name, ua) ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(cable)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(name, modifier = Modifier.weight(1f))
                         Text(formatAmps(ua), fontWeight = FontWeight.Medium)
                     }
                     Box(
@@ -143,7 +178,7 @@ private fun RankingCard(charger: String, cables: List<Pair<String, Long>>) {
                 }
             }
             Text(
-                "Meilleure charge de chaque câble sur ce chargeur. Comparez à niveau de batterie proche (sous 80 %).",
+                "$note Comparez à niveau de batterie proche (sous 80\u00A0%).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -162,7 +197,7 @@ private fun MeasurementRow(m: Measurement, onClick: () -> Unit) {
                 listOfNotNull(
                     m.kind.label.takeIf { m.title != m.kind.label },
                     formatDate(m.timeMs),
-                    m.levelPercent?.let { "batterie $it %" },
+                    m.levelPercent?.let { "batterie $it\u00A0%" },
                 ).joinToString(" · "),
             )
         },
@@ -200,6 +235,7 @@ private fun MeasurementSheet(
 ) {
     var charger by rememberSaveable(m.timeMs) { mutableStateOf(m.charger.orEmpty()) }
     var cable by rememberSaveable(m.timeMs) { mutableStateOf(m.cable.orEmpty()) }
+    val context = LocalContext.current
     val changed = charger.trim() != m.charger.orEmpty() || cable.trim() != m.cable.orEmpty()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -219,12 +255,21 @@ private fun MeasurementSheet(
                 NameField("Chargeur ou source", "chargeur chambre, batterie portable…", charger, chargers) { charger = it }
             }
             NameField("Câble", "noir 2 m, câble du bureau…", cable, cables) { cable = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 FilledTonalButton(onClick = { onRename(charger, cable) }, enabled = changed) { Text("Enregistrer les noms") }
                 OutlinedButton(onClick = onDelete) { Text("Supprimer") }
             }
+            OutlinedButton(onClick = { shareResult(context, m.toShare()) }) { Text("Partager en image") }
         }
     }
 }
 
-private fun formatDate(ms: Long): String = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.FRANCE).format(Date(ms))
+/** L'image partagée d'une mesure reprend ce que montre sa fiche. */
+internal fun Measurement.toShare() = ShareContent(
+    title = title,
+    subtitle = listOf(kind.label, formatDate(timeMs)).filterNot { it == title }.joinToString(" · "),
+    headline = verdict.title,
+    facts = verdict.facts,
+)
+
+internal fun formatDate(ms: Long): String = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.FRANCE).format(Date(ms))

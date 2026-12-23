@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import { criterionLabel, type Score } from './api';
 
   /** Pastilles des notes ; `compact` pour la liste des câbles testés. */
@@ -8,7 +9,7 @@
 <div class="scores" class:compact>
   {#each scores as s (s.criterion)}
     <div class="score">
-      <span class="criterion">{criterionLabel[s.criterion]}</span>
+      <span class="criterion">{t(criterionLabel[s.criterion])}</span>
       <span class="pill {s.tone}"><span class="dot"></span>{s.rating}</span>
       {#if s.value && !compact}<span class="value">{s.value}</span>{/if}
     </div>

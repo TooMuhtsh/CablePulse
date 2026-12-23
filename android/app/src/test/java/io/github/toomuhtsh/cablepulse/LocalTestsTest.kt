@@ -59,7 +59,7 @@ class LocalTestsTest {
         val v = chargeVerdict(measure(2_000_000), null)
         assertEquals("ok", v.severity)
         assertEquals("Charge rapide", v.title)
-        assertEquals(VerdictScore("charge", "Rapide", "good", "2,00 A · ≈ 7,8 W"), v.scores.single())
+        assertEquals(VerdictScore("charge", "Rapide", "good", "2,00\u00A0A · ≈ 7,8\u00A0W"), v.scores.single())
         assertTrue(v.facts.contains("Source" to "chargeur"))
         assertNull(v.advice)
     }
@@ -68,13 +68,13 @@ class LocalTestsTest {
     fun comparedWithTheBestCable() {
         val v = chargeVerdict(measure(1_200_000), Comparison(2_000_000, "câble « noir »"))
         assertEquals("Normale", v.scores.single().rating)
-        assertTrue(v.facts.contains("Par rapport au meilleur" to "-40 % (câble « noir » : 2,00 A)"))
+        assertTrue(v.facts.contains("Par rapport au meilleur" to "-40\u00A0% (câble « noir » : 2,00\u00A0A)"))
         assertTrue(v.advice!!.contains("moins vite que le meilleur"))
     }
 
     @Test
     fun caveatsComeFirst() {
-        assertTrue(chargeVerdict(measure(800_000, level = 85), null).advice!!.contains("au-delà de 80 %"))
+        assertTrue(chargeVerdict(measure(800_000, level = 85), null).advice!!.contains("au-delà de 80\u00A0%"))
         val plain = chargeVerdict(measure(450_000, plugged = "usb"), null)
         assertEquals("Lente", plain.scores.single().rating)
         assertTrue(plain.advice!!.contains("prise USB simple"))

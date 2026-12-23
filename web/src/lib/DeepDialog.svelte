@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import type { State } from './api';
 
@@ -6,20 +7,20 @@
 </script>
 
 <md-dialog open={st.deep !== null} onclose={() => st.deep && onfinish()}>
-  <div slot="headline" class="headline"><Icon name="radar" /> Diagnostic approfondi</div>
+  <div slot="headline" class="headline"><Icon name="radar" /> {t('Diagnostic approfondi')}</div>
   <div slot="content" class="content">
     <ol>
-      <li>Débranchez l'appareil ou le câble à tester.</li>
-      <li>Rebranchez-le, plusieurs fois si besoin, en laissant quelques secondes entre deux essais.</li>
-      <li>Terminez l'écoute (arrêt automatique après 2 minutes).</li>
+      <li>{t("Débranchez l'appareil ou le câble à tester.")}</li>
+      <li>{t('Rebranchez-le, plusieurs fois si besoin, en laissant quelques secondes entre deux essais.')}</li>
+      <li>{t("Terminez l'écoute (arrêt automatique après 2 minutes).")}</li>
     </ol>
     <div class="live">
       <md-circular-progress indeterminate></md-circular-progress>
-      <p><strong>{st.deep?.elapsed_s ?? 0} s</strong> d'écoute · <strong>{st.deep?.events ?? 0}</strong> événement(s) USB</p>
+      <p><strong>{st.deep?.elapsed_s ?? 0} s</strong> {t("d'écoute")} · <strong>{st.deep?.events ?? 0}</strong> {t('événement(s) USB')}</p>
     </div>
   </div>
   <div slot="actions">
-    <md-filled-button onclick={onfinish}>Terminer l'écoute</md-filled-button>
+    <md-filled-button onclick={onfinish}>{t("Terminer l'écoute")}</md-filled-button>
   </div>
 </md-dialog>
 
