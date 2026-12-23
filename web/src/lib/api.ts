@@ -257,7 +257,7 @@ export const api = {
   setLang: (lang: Lang) => call('POST', `lang/${lang}`),
   setNotifications: (on: boolean) => call('POST', `notifications/${on ? 'on' : 'off'}`),
   /** Premier plan ou non : le serveur ne notifie que dans le second cas. */
-  setFocused: (focused: boolean) => call('POST', `window/${focused ? 'focused' : 'away'}`),
+  setFocused: (focused: boolean) => fetch(`/api/window/${focused ? 'focused' : 'away'}`, { method: 'POST', headers: { 'X-Token': token } }),
   saveCard: (card: CardEdit) => call('POST', 'cards/save', card),
   deleteCard: (id: number) => call('POST', `cards/delete/${id}`),
   /** La fenêtre se ferme : le serveur s'arrête s'il n'a plus de nouvelles. */

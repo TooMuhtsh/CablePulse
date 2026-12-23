@@ -317,8 +317,12 @@ impl App {
                     Err(_) => return respond(request, 400, "text/plain", b"Bad request".to_vec()),
                 }
             }
-            (Method::Post, "/api/window/focused") => self.focused = true,
-            (Method::Post, "/api/window/away") => self.focused = false,
+            // Sans état en réponse : la fenêtre l'ignore, et il emporterait
+            // un message qu'elle n'a pas encore affiché.
+            (Method::Post, "/api/window/focused" | "/api/window/away") => {
+                self.focused = path.ends_with("/focused");
+                return respond(request, 204, "text/plain", Vec::new());
+            }
             (Method::Post, "/api/notifications/on" | "/api/notifications/off") => {
                 self.prefs.notifications = path.ends_with("/on");
                 let _ = prefs::save(&self.prefs);
@@ -332,11 +336,12 @@ impl App {
                     None => return respond(request, 400, "text/plain", b"Bad request".to_vec()),
                 }
             }
-            (Method::Post, "/api/probe/start" | "/api/probe/start-contacts")
-                if self.live && self.probe.is_none() =>
-            {
-                let contacts = path.ends_with("-contacts");
-                self.probe = Some(ProbeTest::start(&self.options, contacts));
+            (Method::Post, "/api/probe/start" | "/api/probe/start-contacts") if self.live => {
+                // Déjà en cours (double clic, fenêtre rechargée) : on le garde.
+                if self.probe.is_none() {
+                    let contacts = path.ends_with("-contacts");
+                    self.probe = Some(ProbeTest::start(&self.options, contacts));
+                }
             }
             (Method::Post, "/api/probe/cancel") => {
                 if let Some(probe) = self.probe.take() {

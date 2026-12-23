@@ -105,7 +105,14 @@
   }
 
   function apply(next: State) {
+    const first = !st;
     st = next;
+    // Fenêtre rechargée pendant un test : on retrouve son avancement.
+    if (first && next.probe) {
+      phoneResultsBefore = next.cable_results.length;
+      phoneStep = 'running';
+    }
+    if (first && next.cable) cableStep = 'watch';
     if (next.message?.level === 'elevation') elevationAsked = true;
     else if (next.message?.level === 'handoff') handOff();
     // L'échec du test avec le téléphone s'affiche dans l'assistant, pas en bandeau.
