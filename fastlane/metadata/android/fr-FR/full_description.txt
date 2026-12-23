@@ -1,0 +1,34 @@
+Deux câbles USB-C identiques à l'œil peuvent charger à des vitesses très différentes. CablePulse Probe mesure ce que votre téléphone reçoit vraiment et vous aide à trouver le câble qui limite.
+
+SANS ORDINATEUR
+
+Branchez le téléphone sur un chargeur avec le câble à tester.
+
+• Mesure de la charge en 25 à 40 secondes, avec le courant reçu, la puissance estimée et une note Rapide, Normale ou Lente.
+• Test des faux contacts en 30 secondes. Vous pliez le câble près de chaque fiche, un bip signale chaque coupure et le verdict indique de quel côté le câble lâche.
+• Classement des câbles mesurés sur un même chargeur, une fois que vous leur avez donné un nom.
+• Avertissement quand la mesure est faussée, par exemple avec une batterie au-delà de 80 % ou un téléphone chaud.
+
+AVEC UN ORDINATEUR
+
+Le logiciel gratuit CablePulse, pour Windows et Linux, se sert du téléphone pour tester le câble en entier.
+
+• Vitesse négociée et débit réel dans les deux sens.
+• Charge reçue par le téléphone pendant le test.
+• Coupures relevées pendant que vous pliez le câble.
+
+Le test passe par le partage de connexion USB du téléphone et ne commence qu'avec votre accord.
+
+BATTERIE
+
+Un onglet affiche la santé, la température, la tension et le nombre de cycles de charge quand le téléphone les communique.
+
+VIE PRIVÉE
+
+Pas de publicité, pas de compte, aucune donnée envoyée sur internet. Les mesures restent sur votre téléphone.
+
+LIMITES
+
+Le courant affiché est celui que le téléphone communique, et certains modèles ne le donnent pas. L'application ne remplace pas un testeur matériel et ne certifie pas un câble.
+
+Le code source est public : https://github.com/TooMuhtsh/CablePulse

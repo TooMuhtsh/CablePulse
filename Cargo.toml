@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/cablepulse-model",
+    "crates/cablepulse-audit",
+    "crates/cablepulse-collect",
+    "crates/cablepulse-present",
+    "crates/cablepulse",
+]
+
+[workspace.package]
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.88"
+repository = "https://github.com/TooMuhtsh/CablePulse"
+license-file = "LICENSE"
+
+[workspace.dependencies]
+cablepulse-model = { path = "crates/cablepulse-model" }
+cablepulse-audit = { path = "crates/cablepulse-audit" }
+cablepulse-collect = { path = "crates/cablepulse-collect" }
+cablepulse-present = { path = "crates/cablepulse-present" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

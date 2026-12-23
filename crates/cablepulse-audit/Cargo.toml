@@ -1,0 +1,15 @@
+[package]
+name = "cablepulse-audit"
+description = "Règles de diagnostic de CablePulse (sans dépendance au système, compatible WebAssembly)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license-file.workspace = true
+
+[dependencies]
+serde.workspace = true
+cablepulse-model.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

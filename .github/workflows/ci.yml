@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  # Publication lancée à la main depuis l'onglet Actions : GitHub crée
+  # l'étiquette v<version> sur le commit compilé.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version à publier (par exemple 0.1.0)
+        required: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: Rapport de la machine de CI
+        run: cargo run -p cablepulse -- --json
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Interface web (embarquée dans l'exécutable)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p cablepulse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cablepulse-windows-x64
+          path: target/release/cablepulse.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Interface web (embarquée dans l'exécutable)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      # Lié statiquement (musl) : un seul fichier pour toutes les distributions.
+      - run: cargo build --release -p cablepulse --target x86_64-unknown-linux-musl
+      - run: strip target/x86_64-unknown-linux-musl/release/cablepulse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cablepulse-linux-x64
+          path: target/x86_64-unknown-linux-musl/release/cablepulse
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Le modèle et l'audit doivent rester compatibles WebAssembly
+        run: cargo check -p cablepulse-model -p cablepulse-audit -p cablepulse-present --target wasm32-unknown-unknown
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests de la sonde et APK de CablePulse Probe
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      # Paquet du Play Store, non signé ici : la clé reste hors de GitHub.
+      - name: Le paquet de publication doit se compiler
+        run: ./gradlew --no-daemon :app:bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cablepulse-probe-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  # Une étiquette v… (ou un lancement manuel) publie une version GitHub avec
+  # les trois builds, une fois tous les contrôles passés. Rien n'est signé
+  # pour l'instant.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [test, web, windows-exe, linux, wasm, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefacts
+      - name: Version GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          mkdir publication
+          cp artefacts/cablepulse-windows-x64/cablepulse.exe publication/cablepulse-windows-x64.exe
+          cp artefacts/cablepulse-linux-x64/cablepulse publication/cablepulse-linux-x64
+          cp artefacts/cablepulse-probe-apk/app-debug.apk "publication/cablepulse-probe-$version.apk"
+          gh release create "$TAG" publication/* \
+            --target "$GITHUB_SHA" \
+            --title "CablePulse $version" \
+            --notes-file "docs/versions/$version.md"
