@@ -476,6 +476,7 @@ internal fun VerdictCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScoreRow(score: VerdictScore) {
     val colors = toneColors(score.tone)
@@ -493,14 +494,20 @@ internal fun ScoreRow(score: VerdictScore) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Surface(shape = RoundedCornerShape(50), color = colors.container, contentColor = colors.onContainer) {
-            Text(
-                score.rating,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                style = MaterialTheme.typography.labelLarge,
-            )
+        // La valeur passe sous la note quand la ligne est trop étroite.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(50), color = colors.container, contentColor = colors.onContainer) {
+                Text(
+                    score.rating,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            score.value?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
-        score.value?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
