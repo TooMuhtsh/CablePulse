@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
+  import KeepResult from './KeepResult.svelte';
   import Scores from './Scores.svelte';
   import Verdict from './Verdict.svelte';
   import { verdictLook, type CableStep, type State } from './api';
@@ -7,6 +9,7 @@
   let {
     step,
     st,
+    onkeep,
     onstart,
     onfinish,
     oncancel,
@@ -15,6 +18,8 @@
   }: {
     step: CableStep;
     st: State;
+    /** Range le dernier test dans la fiche de ce nom. */
+    onkeep: (name: string) => void;
     onstart: () => void;
     onfinish: () => void;
     oncancel: () => void;
@@ -34,52 +39,53 @@
 </script>
 
 <md-dialog open={step !== 'closed'} onclose={closed} class="wizard">
-  <div slot="headline" class="headline"><Icon name="cable" /> Tester un câble</div>
+  <div slot="headline" class="headline"><Icon name="cable" /> {t('Tester un câble')}</div>
   <div slot="content" class="content">
     {#if step === 'intro'}
-      <p class="step">Étape 1 sur 2</p>
-      <p class="big">Débranchez l'appareil qui servira au test.</p>
-      <p>Téléphone, clé USB, SSD… Gardez le câble à tester sous la main.</p>
+      <p class="step">{t('Étape 1 sur 2')}</p>
+      <p class="big">{t("Débranchez l'appareil qui servira au test.")}</p>
+      <p>{t('Téléphone, clé USB, SSD… Gardez le câble à tester sous la main.')}</p>
       <p class="tip">
-        <Icon name="speed" size={18} /> Un appareil USB 3 (SSD, clé USB 3) permet aussi de vérifier si le câble est limité à l'USB 2.
+        <Icon name="speed" size={18} /> {t("Un appareil USB 3 (SSD, clé USB 3) permet aussi de vérifier si le câble est limité à l'USB 2.")}
       </p>
     {:else if step === 'watch'}
-      <p class="step">Étape 2 sur 2</p>
-      <p class="big">Branchez maintenant l'appareil avec le câble à tester.</p>
+      <p class="step">{t('Étape 2 sur 2')}</p>
+      <p class="big">{t("Branchez maintenant l'appareil avec le câble à tester.")}</p>
       <div class="watch">
         <md-circular-progress value={(st.cable?.remaining_s ?? 0) / timeout}></md-circular-progress>
         <div>
-          <p><strong>{st.cable?.remaining_s ?? 0} s</strong> restantes</p>
+          <p><strong>{st.cable?.remaining_s ?? 0} s</strong> {t('restantes')}</p>
           {#if st.cable?.detected.length}
-            <p class="detected"><Icon name="checkCircle" size={18} /> Détecté : {st.cable.detected.join(', ')}</p>
+            <p class="detected"><Icon name="checkCircle" size={18} /> {t('Détecté : {}', st.cable.detected.join(', '))}</p>
           {:else}
-            <p class="muted">En attente d'un appareil…</p>
+            <p class="muted">{t("En attente d'un appareil…")}</p>
           {/if}
         </div>
       </div>
       <p class="tip">
         {#if st.cable?.listens_link_errors}
-          <Icon name="radar" size={18} /> Mode administrateur : les erreurs de lien sont aussi surveillées.
+          <Icon name="radar" size={18} /> {t('Mode administrateur : les erreurs de lien sont aussi surveillées.')}
         {:else}
-          <Icon name="info" size={18} /> Lancé en administrateur, le test surveillerait aussi les erreurs de lien.
+          <Icon name="info" size={18} /> {t('Lancé en administrateur, le test surveillerait aussi les erreurs de lien.')}
         {/if}
       </p>
     {:else if step === 'verdict' && last}
       <Verdict verdict={last} />
+      <KeepResult cards={st.cards} kept={st.result_kept} {onkeep} />
       {#if last.outcome === 'no_data'}
-        <p class="muted">Si l'appareil était déjà branché à l'étape 1, recommencez le test.</p>
+        <p class="muted">{t("Si l'appareil était déjà branché à l'étape 1, recommencez le test.")}</p>
       {/if}
     {/if}
 
     {#if st.cable_results.length > (step === 'verdict' ? 1 : 0)}
-      <h4>Câbles testés</h4>
+      <h4>{t('Câbles testés')}</h4>
       <ol class="results">
         {#each st.cable_results as r, i (i)}
           {@const l = look(r)}
           <li class={l.tone}>
             <Icon name={l.icon} size={18} />
             <span class="result">
-              <span>Câble {i + 1}{r.device ? ` · ${r.device}` : ''}</span>
+              <span>{t('Câble {}', i + 1)}{r.device ? ` · ${r.device}` : ''}</span>
               {#if r.scores?.length}
                 <Scores scores={r.scores} compact />
               {:else}
@@ -93,14 +99,14 @@
   </div>
   <div slot="actions">
     {#if step === 'intro'}
-      <md-text-button onclick={onclose}>Annuler</md-text-button>
-      <md-filled-button onclick={onstart}>C'est débranché, continuer</md-filled-button>
+      <md-text-button onclick={onclose}>{t('Annuler')}</md-text-button>
+      <md-filled-button onclick={onstart}>{t("C'est débranché, continuer")}</md-filled-button>
     {:else if step === 'watch'}
-      <md-text-button onclick={oncancel}>Annuler</md-text-button>
-      <md-filled-tonal-button onclick={onfinish}>Terminer maintenant</md-filled-tonal-button>
+      <md-text-button onclick={oncancel}>{t('Annuler')}</md-text-button>
+      <md-filled-tonal-button onclick={onfinish}>{t('Terminer maintenant')}</md-filled-tonal-button>
     {:else}
-      <md-text-button onclick={onclose}>Fermer</md-text-button>
-      <md-filled-button onclick={onagain}>Tester un autre câble</md-filled-button>
+      <md-text-button onclick={onclose}>{t('Fermer')}</md-text-button>
+      <md-filled-button onclick={onagain}>{t('Tester un autre câble')}</md-filled-button>
     {/if}
   </div>
 </md-dialog>

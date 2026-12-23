@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "i18n": "tsx scripts/i18n.mjs",
     "theme": "tsx scripts/theme.mjs"
   },
   "dependencies": {

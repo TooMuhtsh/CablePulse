@@ -11,7 +11,7 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::io;
+use std::io::{self, Read};
 use std::time::{Duration, Instant};
 
 use cablepulse_audit::cable_test::{self, CableVerdict};
@@ -21,8 +21,10 @@ use cablepulse_present::Presentation;
 use serde::Serialize;
 use tiny_http::{Header, Method, Request, Response, Server};
 
+use crate::cards::{self, Card, CardError, CardView};
 use crate::export;
-use crate::prefs::{self, Prefs, Theme};
+use crate::notify;
+use crate::prefs::{self, Lang, Prefs, Theme};
 use crate::probe::{ProbeProgress, ProbeTest};
 use crate::session::{self, CableWatch, DEEP_TIMEOUT};
 
@@ -39,6 +41,8 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(180);
 const CHANGE_SETTLE: Duration = Duration::from_millis(1500);
 /// Durée maximale d'une attente de la fenêtre (`/api/wait`).
 const WAIT_TIMEOUT: Duration = Duration::from_secs(25);
+/// Taille maximale d'une requête de la fenêtre (une fiche de câble).
+const MAX_BODY: u64 = 16 * 1024;
 
 pub struct Config {
     pub options: Options,
@@ -71,6 +75,9 @@ pub fn run(config: Config) -> io::Result<()> {
         exit: false,
         message: None,
         prefs: prefs::load(),
+        cards: cards::load(),
+        kept_result: None,
+        focused: true,
         probe: None,
         watcher: None,
         seen_changes: 0,
@@ -153,6 +160,13 @@ struct App {
     /// Message ponctuel pour l'interface (affiché une fois).
     message: Option<Message>,
     prefs: Prefs,
+    /// Fiches des câbles, enregistrées à chaque changement.
+    cards: Vec<Card>,
+    /// Rang du dernier test déjà rangé dans une fiche.
+    kept_result: Option<usize>,
+    /// La fenêtre est au premier plan : son bandeau suffit, pas de
+    /// notification.
+    focused: bool,
     /// Test d'un câble avec le téléphone (application CablePulse Probe).
     probe: Option<ProbeTest>,
     /// Branchements et débranchements : l'analyse est relancée seule.
@@ -186,6 +200,11 @@ struct State<'a> {
     deep: Option<DeepState>,
     message: Option<Message>,
     theme: Theme,
+    lang: Option<Lang>,
+    notifications: bool,
+    cards: Vec<CardView<'a>>,
+    /// Le dernier test est déjà rangé dans une fiche.
+    result_kept: bool,
     version: u64,
     probe: Option<ProbeProgress>,
 }
@@ -204,7 +223,7 @@ struct DeepState {
 }
 
 impl App {
-    fn handle(&mut self, request: Request, token: &str, host_ok: &[String]) {
+    fn handle(&mut self, mut request: Request, token: &str, host_ok: &[String]) {
         let url = request.url().to_owned();
         let path = url.split('?').next().unwrap_or("/").to_owned();
         let host = header(&request, "Host").unwrap_or_default();
@@ -223,14 +242,16 @@ impl App {
                 // d'éclair clair avant l'application du thème sombre.
                 Some((n, data)) if *n == "index.html" => {
                     let html = String::from_utf8_lossy(data);
-                    let html = match self.prefs.theme.attribute() {
-                        Some(theme) => html.replacen(
-                            "<html lang=\"fr\">",
-                            &format!("<html lang=\"fr\" data-theme=\"{theme}\">"),
-                            1,
-                        ),
-                        None => html.into_owned(),
+                    let lang = self.prefs.lang.unwrap_or(Lang::Fr).attribute();
+                    let theme = match self.prefs.theme.attribute() {
+                        Some(theme) => format!(" data-theme=\"{theme}\""),
+                        None => String::new(),
                     };
+                    let html = html.replacen(
+                        "<html lang=\"fr\">",
+                        &format!("<html lang=\"{lang}\"{theme}>"),
+                        1,
+                    );
                     respond(request, 200, mime(n), html.into_bytes())
                 }
                 Some((n, data)) => respond(request, 200, mime(n), data.to_vec()),
@@ -275,7 +296,42 @@ impl App {
             }
             (Method::Post, "/api/cable/finish") => self.finish_cable(),
             (Method::Post, "/api/cable/cancel") => self.cable = None,
-            (Method::Post, "/api/cable/clear") => self.cable_results.clear(),
+            (Method::Post, "/api/cable/clear") => {
+                self.cable_results.clear();
+                self.kept_result = None;
+            }
+            (Method::Post, "/api/cards/save") => {
+                let mut body = String::new();
+                let read = request.as_reader().take(MAX_BODY).read_to_string(&mut body);
+                match serde_json::from_str::<cards::Edit>(&body) {
+                    Ok(edit) if read.is_ok() => self.save_card(edit),
+                    _ => return respond(request, 400, "text/plain", b"Bad request".to_vec()),
+                }
+            }
+            (Method::Post, p) if p.starts_with("/api/cards/delete/") => {
+                match p["/api/cards/delete/".len()..].parse::<u64>() {
+                    Ok(id) => {
+                        self.cards.retain(|c| c.id != id);
+                        self.store_cards();
+                    }
+                    Err(_) => return respond(request, 400, "text/plain", b"Bad request".to_vec()),
+                }
+            }
+            (Method::Post, "/api/window/focused") => self.focused = true,
+            (Method::Post, "/api/window/away") => self.focused = false,
+            (Method::Post, "/api/notifications/on" | "/api/notifications/off") => {
+                self.prefs.notifications = path.ends_with("/on");
+                let _ = prefs::save(&self.prefs);
+            }
+            (Method::Post, p) if p.starts_with("/api/lang/") => {
+                match Lang::parse(&p["/api/lang/".len()..]) {
+                    Some(lang) => {
+                        self.prefs.lang = Some(lang);
+                        let _ = prefs::save(&self.prefs);
+                    }
+                    None => return respond(request, 400, "text/plain", b"Bad request".to_vec()),
+                }
+            }
             (Method::Post, "/api/probe/start" | "/api/probe/start-contacts")
                 if self.live && self.probe.is_none() =>
             {
@@ -308,7 +364,7 @@ impl App {
             {
                 Ok(()) => {
                     self.message = Some(Message {
-                        level: "ok",
+                        level: "handoff",
                         text: "CablePulse continue dans la fenêtre administrateur.".to_owned(),
                     });
                     self.exit = true;
@@ -341,6 +397,11 @@ impl App {
             }),
             message: self.message.take(),
             theme: self.prefs.theme,
+            lang: self.prefs.lang,
+            notifications: self.prefs.notifications,
+            cards: cards::view(&self.cards),
+            result_kept: self.kept_result.is_some()
+                && self.kept_result == self.cable_results.len().checked_sub(1),
             version: self.version,
             probe: self.probe.as_ref().map(ProbeTest::progress),
         };
@@ -423,7 +484,16 @@ impl App {
                     .collect::<Vec<_>>()
                     .join(", ")
             };
-            let added = names(cable_test::new_devices(before, &after));
+            let plugged = cable_test::new_devices(before, &after);
+            if self.prefs.notifications && !self.focused {
+                // Un dock compte pour un ; deux au plus, pas une rafale.
+                for device in plugged.iter().take(2) {
+                    let lang = self.prefs.lang.unwrap_or(Lang::Fr);
+                    let (title, text) = notify::plugged(device, lang);
+                    notify::show(title, text);
+                }
+            }
+            let added = names(plugged);
             let removed = names(cable_test::new_devices(&after, before));
             let mut parts = Vec::new();
             if !added.is_empty() {
@@ -475,6 +545,37 @@ impl App {
                 self.report = Ok(report);
             }
             Err(e) => self.error(format!("Analyse impossible : {e}")),
+        }
+    }
+
+    fn save_card(&mut self, edit: cards::Edit) {
+        // Un test ne se range qu'une fois.
+        let last = self.cable_results.len().checked_sub(1);
+        let verdict = last
+            .filter(|_| edit.attach && self.kept_result != last)
+            .map(|i| (cards::now(), self.cable_results[i].clone()));
+        let kept = verdict.is_some();
+        match cards::save_card(&mut self.cards, edit, verdict) {
+            Ok(()) => {
+                if kept {
+                    self.kept_result = last;
+                }
+                self.store_cards();
+            }
+            Err(e) => self.error(
+                match e {
+                    CardError::NoName => "Donnez un nom au câble.",
+                    CardError::NameTaken => "Une autre fiche porte déjà ce nom.",
+                    CardError::Unknown => "Cette fiche n'existe plus.",
+                }
+                .to_owned(),
+            ),
+        }
+    }
+
+    fn store_cards(&mut self) {
+        if let Err(e) = cards::save(&self.cards) {
+            self.error(format!("Fiches non enregistrées : {e}"));
         }
     }
 

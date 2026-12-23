@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
+  import KeepResult from './KeepResult.svelte';
   import Scores from './Scores.svelte';
   import Verdict from './Verdict.svelte';
   import { verdictLook, type PhoneStep, type State } from './api';
@@ -7,6 +9,7 @@
   let {
     step,
     st,
+    onkeep,
     error,
     action,
     onaction,
@@ -16,6 +19,8 @@
   }: {
     step: PhoneStep;
     st: State;
+    /** Range le dernier test dans la fiche de ce nom. */
+    onkeep: (name: string) => void;
     error: string | null;
     action: string | null;
     onaction: () => void;
@@ -35,7 +40,7 @@
 </script>
 
 <md-dialog open={step !== 'closed'} onclose={closed} class="wizard">
-  <div slot="headline" class="headline"><Icon name="phone" /> Tester avec mon téléphone</div>
+  <div slot="headline" class="headline"><Icon name="phone" /> {t('Tester avec mon téléphone')}</div>
   <div slot="content" class="content">
     {#if step === 'intro'}
       {#if error}
@@ -44,29 +49,33 @@
           <p>{error}</p>
         </div>
         {#if action === 'network_connections'}
-          <md-outlined-button onclick={onaction}>Ouvrir les connexions réseau</md-outlined-button>
+          <md-outlined-button onclick={onaction}>{t('Ouvrir les connexions réseau')}</md-outlined-button>
         {/if}
       {/if}
       <p>
-        Le téléphone sert de testeur : l'ordinateur et l'application <strong>CablePulse Probe</strong> font passer des données
-        par le câble dans les deux sens, et le téléphone mesure la charge qu'il reçoit.
+        {t(
+          "Le téléphone sert de testeur : l'ordinateur et l'application CablePulse Probe font passer des données par le câble dans les deux sens, et le téléphone mesure la charge qu'il reçoit.",
+        )}
       </p>
       <ol class="steps">
-        <li>Ouvrez <strong>CablePulse Probe</strong> sur le téléphone.</li>
-        <li>Branchez le téléphone à l'ordinateur <strong>avec le câble à tester</strong>.</li>
-        <li>Activez le <strong>partage de connexion USB</strong> : l'application vous y emmène.</li>
+        <li>{t('Ouvrez CablePulse Probe sur le téléphone.')}</li>
+        <li>{t("Branchez le téléphone à l'ordinateur avec le câble à tester.")}</li>
+        <li>{t("Activez le partage de connexion USB : l'application vous y emmène.")}</li>
       </ol>
       <label class="option" for="contacts-option">
         <md-checkbox id="contacts-option" checked={contacts} onchange={(e: Event) => (contacts = (e.target as HTMLInputElement).checked)}
         ></md-checkbox>
         <span>
-          <strong>Tester aussi les faux contacts</strong> (20 s de plus) : vous pliez le câble près de chaque fiche, en suivant les
-          consignes. Les coupures et les chutes de débit sont relevées des deux côtés.
+          <strong>{t('Tester aussi les faux contacts')}</strong>
+          {t(
+            '(20 s de plus) : vous pliez le câble près de chaque fiche, en suivant les consignes. Les coupures et les chutes de débit sont relevées des deux côtés.',
+          )}
         </span>
       </label>
       <p class="tip">
-        <Icon name="cable" size={18} /> Câble USB-C : refaites le test en retournant la fiche côté téléphone. Des fils abîmés ne se
-        voient parfois que dans un sens.
+        <Icon name="cable" size={18} /> {t(
+          'Câble USB-C : refaites le test en retournant la fiche côté téléphone. Des fils abîmés ne se voient parfois que dans un sens.',
+        )}
       </p>
     {:else if step === 'running' && st.probe?.phase === 'contacts'}
       <div class="bend">
@@ -74,39 +83,39 @@
         <p class="big">{st.probe.text}</p>
         {#if st.probe.countdown}<span class="countdown">{st.probe.countdown} s</span>{/if}
       </div>
-      <p class="muted">La consigne s'affiche aussi sur le téléphone. Pliez sans forcer : le but est de bouger les fils près de la fiche.</p>
+      <p class="muted">{t("La consigne s'affiche aussi sur le téléphone. Pliez sans forcer : le but est de bouger les fils près de la fiche.")}</p>
     {:else if step === 'running'}
       <div class="watch">
         <md-circular-progress indeterminate></md-circular-progress>
         <div>
           {#if st.probe?.probe}<p class="detected"><Icon name="checkCircle" size={18} /> {st.probe.probe}</p>{/if}
-          <p class="big">{st.probe?.text ?? 'Préparation…'}</p>
+          <p class="big">{st.probe?.text ?? t('Préparation…')}</p>
           {#if st.probe?.phase === 'searching'}
-            <p class="muted">Application ouverte et partage de connexion USB activé ? Le téléphone est cherché pendant 2 minutes.</p>
+            <p class="muted">{t('Application ouverte et partage de connexion USB activé ? Le téléphone est cherché pendant 2 minutes.')}</p>
             {#if st.probe.detail}<p class="muted"><Icon name="info" size={16} /> {st.probe.detail}</p>{/if}
             {#if action === 'network_connections'}
-              <md-outlined-button onclick={onaction}>Ouvrir les connexions réseau</md-outlined-button>
+              <md-outlined-button onclick={onaction}>{t('Ouvrir les connexions réseau')}</md-outlined-button>
             {/if}
           {/if}
         </div>
       </div>
     {:else if step === 'verdict' && last}
       <Verdict verdict={last} />
+      <KeepResult cards={st.cards} kept={st.result_kept} {onkeep} />
       <p class="tip">
-        <Icon name="cable" size={18} /> Pour comparer, refaites le test avec un autre câble, ou avec le même en retournant la fiche
-        USB-C.
+        <Icon name="cable" size={18} /> {t('Pour comparer, refaites le test avec un autre câble, ou avec le même en retournant la fiche USB-C.')}
       </p>
     {/if}
 
     {#if step !== 'running' && st.cable_results.length > (step === 'verdict' ? 1 : 0)}
-      <h4>Câbles testés</h4>
+      <h4>{t('Câbles testés')}</h4>
       <ol class="results">
         {#each st.cable_results as r, i (i)}
           {@const l = verdictLook(r)}
           <li class={l.tone}>
             <Icon name={l.icon} size={18} />
             <span class="result">
-              <span>Câble {i + 1}{r.device ? ` · ${r.device}` : ''}</span>
+              <span>{t('Câble {}', i + 1)}{r.device ? ` · ${r.device}` : ''}</span>
               {#if r.scores?.length}
                 <Scores scores={r.scores} compact />
               {:else}
@@ -120,10 +129,10 @@
   </div>
   <div slot="actions">
     {#if step === 'running'}
-      <md-text-button onclick={oncancel}>Annuler</md-text-button>
+      <md-text-button onclick={oncancel}>{t('Annuler')}</md-text-button>
     {:else}
-      <md-text-button onclick={onclose}>Fermer</md-text-button>
-      <md-filled-button onclick={() => onstart(contacts)}>{step === 'verdict' ? 'Refaire le test' : 'Lancer le test'}</md-filled-button>
+      <md-text-button onclick={onclose}>{t('Fermer')}</md-text-button>
+      <md-filled-button onclick={() => onstart(contacts)}>{t(step === 'verdict' ? 'Refaire le test' : 'Lancer le test')}</md-filled-button>
     {/if}
   </div>
 </md-dialog>

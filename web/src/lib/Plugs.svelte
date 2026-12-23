@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import DeviceItem from './DeviceItem.svelte';
   import Icon from './Icon.svelte';
   import PortFace from './PortFace.svelte';
@@ -8,7 +9,7 @@
 </script>
 
 {#if !p.plugs.length && !p.internal.length}
-  <p class="none">Aucune prise USB détectée sur cette machine.</p>
+  <p class="none">{t('Aucune prise USB détectée sur cette machine.')}</p>
 {/if}
 <div class="grid">
   {#each p.plugs as plug (plug.locations.join())}
@@ -17,12 +18,12 @@
         <PortFace kind={plug.kind} superspeed={(plug.capability_mbps ?? 0) >= 5000} />
         <div>
           <h3>{plug.label}</h3>
-          <p class="capability">{plug.capability ?? 'capacité inconnue'}</p>
+          <p class="capability">{plug.capability ?? t('capacité inconnue')}</p>
         </div>
-        <span class="where" title="Emplacement(s) logique(s) de la prise">{plug.locations.join(' · ')}</span>
+        <span class="where" title={t('Emplacement(s) logique(s) de la prise')}>{plug.locations.join(' · ')}</span>
       </header>
       {#if plug.display}
-        <p class="display"><Icon name="monitor" size={18} /> écran {plug.display}</p>
+        <p class="display"><Icon name="monitor" size={18} /> {t('écran {}', plug.display)}</p>
       {/if}
       {#if plug.devices.length}
         <div class="devices">
@@ -31,7 +32,7 @@
           {/each}
         </div>
       {:else if !plug.display}
-        <p class="free">Libre</p>
+        <p class="free">{t('Libre')}</p>
       {/if}
     </article>
   {/each}
@@ -39,7 +40,7 @@
 
 {#if p.internal.length}
   <section class="card internal">
-    <h3><Icon name="memory" size={20} /> Appareils internes</h3>
+    <h3><Icon name="memory" size={20} /> {t('Appareils internes')}</h3>
     <div class="devices">
       {#each p.internal as device (device.location)}
         <DeviceItem {device} />
@@ -50,11 +51,11 @@
 
 {#if p.typec_ports.length}
   <section class="card internal">
-    <h3><Icon name="cable" size={20} /> Ports USB-C décrits par le système</h3>
+    <h3><Icon name="cable" size={20} /> {t('Ports USB-C décrits par le système')}</h3>
     {#each p.typec_ports as port (port.id)}
       <p>
-        <strong>{port.id}</strong> : {port.connected ? 'connecté' : 'libre'}{port.roles ? ` (${port.roles})` : ''}
-        {#if port.cable}<br />câble (e-marker) : {port.cable}{/if}
+        <strong>{port.id}</strong>{t(' : ')}{t(port.connected ? 'connecté' : 'libre')}{port.roles ? ` (${port.roles})` : ''}
+        {#if port.cable}<br />{t('câble (e-marker) : {}', port.cable)}{/if}
       </p>
     {/each}
   </section>

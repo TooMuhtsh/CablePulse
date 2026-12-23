@@ -25,6 +25,12 @@ import phone from '@material-symbols/svg-400/outlined/mobile.svg?raw';
 import themeAuto from '@material-symbols/svg-400/outlined/brightness_auto.svg?raw';
 import themeLight from '@material-symbols/svg-400/outlined/light_mode.svg?raw';
 import themeDark from '@material-symbols/svg-400/outlined/dark_mode.svg?raw';
+import cards from '@material-symbols/svg-400/outlined/inventory_2.svg?raw';
+import edit from '@material-symbols/svg-400/outlined/edit.svg?raw';
+import remove from '@material-symbols/svg-400/outlined/delete.svg?raw';
+import bell from '@material-symbols/svg-400/outlined/notifications.svg?raw';
+import bellOff from '@material-symbols/svg-400/outlined/notifications_off.svg?raw';
+import translate from '@material-symbols/svg-400/outlined/translate.svg?raw';
 import hand from '@material-symbols/svg-400/outlined/back_hand.svg?raw';
 
 export const icons = {
@@ -54,6 +60,12 @@ export const icons = {
   themeLight,
   themeDark,
   hand,
+  cards,
+  edit,
+  remove,
+  bell,
+  bellOff,
+  translate,
 };
 
 export type IconName = keyof typeof icons;

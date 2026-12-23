@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import type { DeviceView, Presentation } from './api';
 
@@ -33,7 +34,7 @@
     {#if c.ports.length || c.internal_ports}
       <ul class="ports">
         {#each c.ports as port (port)}<li>{port}</li>{/each}
-        {#if c.internal_ports}<li class="muted">+ {c.internal_ports} port(s) interne(s)</li>{/if}
+        {#if c.internal_ports}<li class="muted">{t('+ {} port(s) interne(s)', c.internal_ports)}</li>{/if}
       </ul>
     {/if}
     {#each c.devices as d (d.location)}{@render device(d)}{/each}

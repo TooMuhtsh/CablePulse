@@ -11,6 +11,8 @@
   import Icon from './lib/Icon.svelte';
   import PhoneWizard from './lib/PhoneWizard.svelte';
   import Plugs from './lib/Plugs.svelte';
+  import Cards from './lib/Cards.svelte';
+  import { lang, systemLang, t, useLang, type Lang } from './lib/i18n/index.svelte';
   import type { IconName } from './lib/icons';
   import { api, applyTheme, type CableStep, type PhoneStep, type State, type Theme } from './lib/api';
 
@@ -37,6 +39,7 @@
     { label: 'Écrans', icon: 'monitor' },
     { label: 'Diagnostic', icon: 'troubleshoot' },
     { label: 'Détails', icon: 'devices' },
+    { label: 'Mes câbles', icon: 'cards' },
   ];
 
   // Ordre du bouton de thème, et ce qu'il annonce.
@@ -45,9 +48,10 @@
     light: { next: 'dark', icon: 'themeLight', name: 'thème clair' },
     dark: { next: 'auto', icon: 'themeDark', name: 'thème sombre' },
   };
-  function themeLabel(t: Theme) {
-    const name = themes[t].name.charAt(0).toUpperCase() + themes[t].name.slice(1);
-    return t === 'auto' ? `${name} (suit ${st?.platform === 'windows' ? 'Windows' : 'le système'})` : name;
+  function themeLabel(which: Theme) {
+    const text = t(themes[which].name);
+    const name = text.charAt(0).toUpperCase() + text.slice(1);
+    return which === 'auto' ? `${name} (${t(st?.platform === 'windows' ? 'suit Windows' : 'suit le système')})` : name;
   }
 
   let p = $derived(st?.presentation ?? null);
@@ -63,6 +67,17 @@
       notify(e instanceof Error ? e.message : String(e), 'error');
     }
   }
+
+  /** Change la langue : la réponse du serveur arrive déjà traduite. */
+  async function setLang(next: Lang) {
+    useLang(next);
+    try {
+      apply(await api.setLang(next));
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), 'error');
+    }
+  }
+
   let alerts = $derived(p ? p.summary.problems + p.summary.warnings : 0);
 
   function notify(text: string, tone = 'info') {
@@ -92,7 +107,7 @@
   function apply(next: State) {
     st = next;
     if (next.message?.level === 'elevation') elevationAsked = true;
-    else if (next.message?.level === 'ok' && next.message.text.includes('administrateur')) handOff();
+    else if (next.message?.level === 'handoff') handOff();
     // L'échec du test avec le téléphone s'affiche dans l'assistant, pas en bandeau.
     else if (next.message && !(phoneFailed(next) && next.message.level === 'error'))
       notify(next.message.text, next.message.level === 'error' ? 'error' : 'ok');
@@ -116,14 +131,20 @@
       notify(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       busy = false;
-      if (label) notify(label, 'ok');
+      if (label) notify(t(label), 'ok');
     }
   }
 
   // Interrogation rapide pendant un test ou une écoute, lente sinon (signe
   // de vie pour le serveur, qui s'arrête quand la fenêtre est fermée).
   onMount(() => {
-    run(api.state);
+    run(api.state).then(() => {
+      if (st && !st.lang) setLang(systemLang());
+    });
+    const focus = () => void api.setFocused(document.hasFocus()).catch(() => {});
+    addEventListener('focus', focus);
+    addEventListener('blur', focus);
+    focus();
     let timer: ReturnType<typeof setTimeout>;
     const loop = async () => {
       const active = cableStep === 'watch' || phoneStep === 'running' || st?.deep;
@@ -167,6 +188,8 @@
       stopped = true;
       clearTimeout(timer);
       removeEventListener('pagehide', bye);
+      removeEventListener('focus', focus);
+      removeEventListener('blur', focus);
     };
   });
 
@@ -210,8 +233,8 @@
 {#if handedOff}
   <main class="handoff">
     <Icon name="admin" size={48} />
-    <h1>CablePulse continue dans la fenêtre administrateur</h1>
-    <p>Cette fenêtre se ferme…</p>
+    <h1>{t('CablePulse continue dans la fenêtre administrateur')}</h1>
+    <p>{t('Cette fenêtre se ferme…')}</p>
   </main>
 {:else}
   <header class="appbar">
@@ -219,7 +242,7 @@
       <img class="logo" src={logo} alt="" width="44" height="44" />
       <div>
         <h1>CablePulse</h1>
-        <p>{p?.os ?? 'Analyse en cours…'}</p>
+        <p>{p?.os ?? t('Analyse en cours…')}</p>
       </div>
     </div>
     {#if p}
@@ -230,18 +253,35 @@
     {/if}
     <div class="tools">
       {#if st?.live}
-        <md-icon-button title="Rafraîchir l'analyse" aria-label="Rafraîchir" disabled={busy} onclick={() => run(api.refresh, 'Analyse mise à jour')}>
+        <md-icon-button title={t("Rafraîchir l'analyse")} aria-label={t('Rafraîchir')} disabled={busy} onclick={() => run(api.refresh, 'Analyse mise à jour')}>
           <Icon name="refresh" />
         </md-icon-button>
       {/if}
       <md-icon-button
-        title="{themeLabel(theme)} — cliquer pour passer au {themes[themes[theme].next].name}"
-        aria-label="{themeLabel(theme)}. Changer de thème"
+        title={t('{}. Cliquer pour passer au {}', themeLabel(theme), t(themes[themes[theme].next].name))}
+        aria-label={t('{}. Changer de thème', themeLabel(theme))}
         onclick={cycleTheme}
       >
         <Icon name={themes[theme].icon} />
       </md-icon-button>
-      <md-icon-button title="Exporter le rapport (JSON)" aria-label="Exporter" onclick={() => run(api.exportReport)}>
+      {#if st?.live}
+        <md-icon-button
+          title={t(st.notifications ? 'Notifications au branchement activées' : 'Notifications au branchement coupées')}
+          aria-label={t(st.notifications ? 'Couper les notifications' : 'Activer les notifications')}
+          onclick={() => run(() => api.setNotifications(!st!.notifications))}
+        >
+          <Icon name={st.notifications ? 'bell' : 'bellOff'} />
+        </md-icon-button>
+      {/if}
+      <!-- Dans l'autre langue : c'est celui qui ne lit pas celle-ci qui cherche ce bouton. -->
+      <md-icon-button
+        title={lang() === 'fr' ? 'Switch to English' : 'Passer en français'}
+        aria-label={lang() === 'fr' ? 'Switch to English' : 'Passer en français'}
+        onclick={() => setLang(lang() === 'fr' ? 'en' : 'fr')}
+      >
+        <Icon name="translate" />
+      </md-icon-button>
+      <md-icon-button title={t('Exporter le rapport (JSON)')} aria-label={t('Exporter')} onclick={() => run(api.exportReport)}>
         <Icon name="download" />
       </md-icon-button>
     </div>
@@ -250,32 +290,32 @@
 
   <main>
     {#if st && !st.live}
-      <p class="banner"><Icon name="info" size={18} /> Rapport chargé depuis un fichier : le test de câble et le diagnostic approfondi se font sur la machine analysée.</p>
+      <p class="banner"><Icon name="info" size={18} /> {t('Rapport chargé depuis un fichier : le test de câble et le diagnostic approfondi se font sur la machine analysée.')}</p>
     {:else if st}
       <section class="actions">
         <article class="action primary">
           <Icon name="cable" size={32} />
           <div>
-            <h2>Tester un câble</h2>
-            <p>Branchez un appareil avec le câble : charge seule, limité à l'USB 2.0, défaillant ou correct ?</p>
+            <h2>{t('Tester un câble')}</h2>
+            <p>{t("Branchez un appareil avec le câble : charge seule, limité à l'USB 2.0, défaillant ou correct ?")}</p>
           </div>
-          <md-filled-button onclick={() => (cableStep = 'intro')}>Commencer</md-filled-button>
+          <md-filled-button onclick={() => (cableStep = 'intro')}>{t('Commencer')}</md-filled-button>
         </article>
         <article class="action">
           <Icon name="phone" size={32} />
           <div>
-            <h2>Tester avec mon téléphone</h2>
-            <p>Le téléphone devient testeur : débit réel dans les deux sens et charge reçue, avec l'application CablePulse Probe.</p>
+            <h2>{t('Tester avec mon téléphone')}</h2>
+            <p>{t("Le téléphone devient testeur : débit réel dans les deux sens et charge reçue, avec l'application CablePulse Probe.")}</p>
           </div>
-          <md-filled-tonal-button onclick={() => (phoneStep = 'intro')}>Commencer</md-filled-tonal-button>
+          <md-filled-tonal-button onclick={() => (phoneStep = 'intro')}>{t('Commencer')}</md-filled-tonal-button>
         </article>
         <article class="action">
           <Icon name="radar" size={32} />
           <div>
-            <h2>Diagnostic approfondi</h2>
-            <p>Écoute la pile USB pendant que vous branchez et débranchez : la preuve d'un lien instable.{st.platform === 'windows' && !st.elevated ? ' Droits administrateur requis.' : ''}</p>
+            <h2>{t('Diagnostic approfondi')}</h2>
+            <p>{t("Écoute la pile USB pendant que vous branchez et débranchez : la preuve d'un lien instable.")}{st.platform === 'windows' && !st.elevated ? ` ${t('Droits administrateur requis.')}` : ''}</p>
           </div>
-          <md-filled-tonal-button onclick={() => run(api.deepStart).then(poke)}>Lancer</md-filled-tonal-button>
+          <md-filled-tonal-button onclick={() => run(api.deepStart).then(poke)}>{t('Lancer')}</md-filled-tonal-button>
         </article>
       </section>
     {/if}
@@ -286,10 +326,10 @@
 
     {#if p}
       <md-tabs activeTabIndex={tab} onchange={(e: Event) => (tab = (e.target as HTMLElement & { activeTabIndex: number }).activeTabIndex)}>
-        {#each tabs as t, i (t.label)}
+        {#each tabs as item, i (item.label)}
           <md-primary-tab>
-            <span slot="icon"><Icon name={t.icon} size={22} /></span>
-            {t.label}{i === 2 && alerts ? ` (${alerts})` : ''}
+            <span slot="icon"><Icon name={item.icon} size={22} /></span>
+            {t(item.label)}{i === 2 && alerts ? ` (${alerts})` : ''}{i === 4 && st?.cards.length ? ` (${st.cards.length})` : ''}
           </md-primary-tab>
         {/each}
       </md-tabs>
@@ -298,6 +338,9 @@
         {#if tab === 1}<Displays {p} />{/if}
         {#if tab === 2}<Diagnosis {p} />{/if}
         {#if tab === 3}<Details {p} />{/if}
+        {#if tab === 4 && st}
+          <Cards cards={st.cards} onsave={(card) => run(() => api.saveCard(card))} ondelete={(id) => run(() => api.deleteCard(id))} />
+        {/if}
       </section>
     {:else if !st}
       <div class="loading"><md-circular-progress indeterminate></md-circular-progress></div>
@@ -310,6 +353,7 @@
     <CableWizard
       step={cableStep}
       {st}
+      onkeep={(name) => run(() => api.saveCard({ name, attach: true }))}
       onstart={startCable}
       onfinish={async () => {
         await run(api.cableFinish);
@@ -325,6 +369,7 @@
     <PhoneWizard
       step={phoneStep}
       {st}
+      onkeep={(name) => run(() => api.saveCard({ name, attach: true }))}
       error={phoneError}
       action={phoneStep === 'running' ? (st.probe?.action ?? null) : phoneError ? phoneAction : null}
       onaction={() => run(api.openNetworkConnections)}
@@ -518,5 +563,27 @@
   }
   .handoff h1 {
     color: var(--md-sys-color-on-surface);
+  }
+  /* Fenêtre étroite : le bilan passe sous le titre, les boutons restent. */
+  @media (max-width: 720px) {
+    .appbar {
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+    }
+    .brand {
+      flex: 1;
+    }
+    .brand p {
+      display: none;
+    }
+    .summary {
+      order: 1;
+      flex-basis: 100%;
+      justify-content: center;
+    }
+    .tools {
+      flex-wrap: nowrap;
+    }
   }
 </style>

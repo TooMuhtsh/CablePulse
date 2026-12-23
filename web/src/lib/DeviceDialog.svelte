@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './i18n/index.svelte';
   import Icon from './Icon.svelte';
   import type { IconName } from './icons';
   import { speedRatio } from './api';
@@ -6,8 +7,8 @@
 
   // Fiche complète d'un appareil : la vitesse d'abord, puis les rubriques.
   let device = $derived(selection.device);
-  let identity = $derived(device?.sections.find((s) => s.title === 'Identité'));
-  let maker = $derived(identity?.facts.find((f) => f.label === 'Fabricant')?.value);
+  let identity = $derived(device?.sections.find((s) => s.icon === 'devices'));
+  let maker = $derived(identity?.facts.find((f) => f.label === t('Fabricant'))?.value);
 </script>
 
 <md-dialog open={device !== null} onclose={() => (selection.device = null)} class="sheet">
@@ -26,13 +27,13 @@
             <strong>{device.speed}</strong>
             {#if device.verdict_label}<span class="pill {device.verdict}">{device.verdict_label}</span>{/if}
           </div>
-          <div class="gauge" title="Échelle logarithmique de 12 Mb/s à 80 Gb/s">
+          <div class="gauge" title={t('Échelle logarithmique de 12 Mb/s à 80 Gb/s')}>
             <div class="fill {device.verdict}" style:width="{speedRatio(device.speed_mbps) * 100}%"></div>
             {#if device.max_mbps && device.max_mbps > (device.speed_mbps ?? 0)}
-              <div class="max" style:left="{speedRatio(device.max_mbps) * 100}%" title="Maximum de l'appareil"></div>
+              <div class="max" style:left="{speedRatio(device.max_mbps) * 100}%" title={t("Maximum de l'appareil")}></div>
             {/if}
           </div>
-          {#if device.max}<p class="muted">Maximum de l'appareil : {device.max}</p>{/if}
+          {#if device.max}<p class="muted">{t("Maximum de l'appareil")}{t(' : ')}{device.max}</p>{/if}
         </section>
       {/if}
 
@@ -52,7 +53,7 @@
 
       {#if device.children.length}
         <section class="card">
-          <h3><Icon name="hub" size={18} /> Branché sur ce hub</h3>
+          <h3><Icon name="hub" size={18} /> {t('Branché sur ce hub')}</h3>
           <div class="children">
             {#each device.children as child (child.location)}
               <button onclick={() => (selection.device = child)}>
@@ -66,7 +67,7 @@
       {/if}
     </div>
     <div slot="actions">
-      <md-text-button onclick={() => (selection.device = null)}>Fermer</md-text-button>
+      <md-text-button onclick={() => (selection.device = null)}>{t('Fermer')}</md-text-button>
     </div>
   {/if}
 </md-dialog>

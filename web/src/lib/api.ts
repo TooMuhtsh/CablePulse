@@ -2,6 +2,8 @@
 // calculée côté Rust (crate cablepulse-present). Le futur site web fournira
 // les mêmes données à partir d'un rapport déposé.
 
+import { localize, t, type Lang } from './i18n/index.svelte';
+
 export type Level = 'ok' | 'info' | 'warning' | 'problem';
 export type SpeedVerdict = 'at_max' | 'below' | 'unknown' | 'problem';
 
@@ -161,6 +163,32 @@ export interface ProbeProgress {
   countdown: number | null;
 }
 
+/** Fiche d'un câble, gardée d'un lancement à l'autre. */
+export interface Card {
+  id: number;
+  name: string;
+  length: string;
+  price: string;
+  note: string;
+  best_label: string | null;
+  best_mbps: number | null;
+  /** Le dernier test est moins bon qu'un précédent. */
+  worse: boolean;
+  /** Du plus ancien au plus récent ; `time` en secondes depuis 1970. */
+  tests: { time: number; verdict: CableVerdict }[];
+}
+
+/** Champs envoyés pour créer ou modifier une fiche ; un champ absent ne change pas. */
+export interface CardEdit {
+  id?: number;
+  name: string;
+  length?: string;
+  price?: string;
+  note?: string;
+  /** Ranger le dernier test dans la fiche. */
+  attach?: boolean;
+}
+
 export type Theme = 'auto' | 'light' | 'dark';
 
 export interface State {
@@ -173,8 +201,15 @@ export interface State {
   cable: { remaining_s: number; detected: string[]; listens_link_errors: boolean } | null;
   cable_results: CableVerdict[];
   deep: { elapsed_s: number; events: number } | null;
-  message: { level: 'ok' | 'error' | 'elevation'; text: string } | null;
+  message: { level: 'ok' | 'error' | 'elevation' | 'handoff'; text: string } | null;
   theme: Theme;
+  /** Absente au tout premier lancement. */
+  lang: Lang | null;
+  /** Notification au branchement, fenêtre en arrière-plan. */
+  notifications: boolean;
+  cards: Card[];
+  /** Le dernier test est déjà rangé dans une fiche. */
+  result_kept: boolean;
   /** Version du rapport, augmentée à chaque analyse automatique. */
   version: number;
   /** Test avec le téléphone en cours. */
@@ -193,12 +228,12 @@ const token: string = (() => {
   return sessionStorage.getItem('cablepulse-token') ?? '';
 })();
 
-async function call(method: 'GET' | 'POST', path: string): Promise<State> {
-  const response = await fetch(`./api/${path}`, { method, headers: { 'X-Token': token } });
+async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<State> {
+  const response = await fetch(`./api/${path}`, { method, headers: { 'X-Token': token }, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) {
-    throw new Error(`Le serveur local a répondu ${response.status}`);
+    throw new Error(t('Le serveur local a répondu {}', response.status));
   }
-  return response.json();
+  return localize((await response.json()) as State);
 }
 
 export const api = {
@@ -219,6 +254,12 @@ export const api = {
   probeCancel: () => call('POST', 'probe/cancel'),
   openNetworkConnections: () => call('POST', 'open/network-connections'),
   setTheme: (theme: Theme) => call('POST', `theme/${theme}`),
+  setLang: (lang: Lang) => call('POST', `lang/${lang}`),
+  setNotifications: (on: boolean) => call('POST', `notifications/${on ? 'on' : 'off'}`),
+  /** Premier plan ou non : le serveur ne notifie que dans le second cas. */
+  setFocused: (focused: boolean) => call('POST', `window/${focused ? 'focused' : 'away'}`),
+  saveCard: (card: CardEdit) => call('POST', 'cards/save', card),
+  deleteCard: (id: number) => call('POST', `cards/delete/${id}`),
   /** La fenêtre se ferme : le serveur s'arrête s'il n'a plus de nouvelles. */
   bye: () => {
     fetch('./api/bye', { method: 'POST', keepalive: true, headers: { 'X-Token': token } }).catch(() => {});
