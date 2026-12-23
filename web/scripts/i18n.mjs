@@ -34,7 +34,7 @@ const rust = [
   ...['error', 'windows', 'linux', 'network', 'windows_etw', 'windows_gpu', 'lib', 'watch', 'deep', 'windows_display'].map(
     (f) => `crates/cablepulse-collect/src/${f}.rs`,
   ),
-  ...['gui', 'cable', 'phone', 'phone_link', 'cards', 'network'].map((f) => `crates/cablepulse/src/${f}.rs`),
+  ...['gui', 'probe', 'session', 'cards'].map((f) => `crates/cablepulse/src/${f}.rs`),
 ];
 function sources(dir) {
   return readdirSync(join(root, dir), { recursive: true }).filter((f) => f.endsWith('.rs')).map((f) => join(dir, f));
@@ -67,7 +67,7 @@ function literals(source) {
 // Jamais affichés dans la fenêtre : réponses HTTP, page d'attente, et les
 // explications longues d'un verdict, remplacées par ses mesures (`facts`).
 const hidden = [
-  /^(Forbidden|Not found|Unauthorized|Bad request|Thunderbolt|Ports|<html .*|Ouvrez cette adresse .*)$/s,
+  /^(Forbidden|Not found|Unauthorized|Bad request|Thunderbolt|Ports|Loopback|cet ordinateur|<html .*|Ouvrez cette adresse .*)$/s,
   /^ (Attention|Quand on plie|Le câble a été plié|Débit mesuré|Plus de 480|Le débit est resté|Charge :|Le téléphone est alimenté)/,
   /^(\{\} (a été détecté|sait faire|fonctionne en)|Le câble transporte les données \(|La connexion avec \{\} a lâché|\{\} n'a pas été retrouvé).*\{\}$/,
 ];

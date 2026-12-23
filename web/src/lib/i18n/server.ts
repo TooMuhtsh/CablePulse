@@ -397,4 +397,13 @@ export const server: Record<string, string> = {
   "Le PC voit l'appareil sans parvenir à l'utiliser : câble défaillant, trop long ou mal serti, ou connecteur encrassé. Essayez une autre prise pour écarter la prise.":
     'The PC sees the device but cannot use it. The cable is faulty, too long or badly crimped, or the connector is dirty. Try another port to rule out the port.',
   'adresse locale indisponible': 'local address unavailable',
+  'La liaison se coupe sans arrêt': 'The link keeps dropping',
+  Coupures: 'Cuts',
+  '{} en {} s': '{} in {} s',
+  'Essayez un autre câble sur la même prise, puis une autre prise. Si la liaison coupe partout, nettoyez le port du téléphone.':
+    'Try another cable on the same port, then another port. If the link drops everywhere, clean the phone port.',
+  'Liaison instable : {} coupures en {} s. Le câble ou un connecteur fait sans doute mauvais contact.':
+    'Unstable link: {} cuts in {} s. The cable or a connector probably makes poor contact.',
+  "Un appareil est branché sur la prise {}, mais l'ordinateur n'arrive pas à le lire : débranchez-le, puis essayez un autre câble.":
+    'A device is plugged into port {}, but the computer cannot read it. Unplug it, then try another cable.',
 };

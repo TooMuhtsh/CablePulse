@@ -156,6 +156,26 @@ pub fn find_probe_device<'a>(
         .copied()
 }
 
+/// L'appareil au bout du câble disparaît et revient sans cesse : la sonde n'a
+/// même pas pu être jointe. `cuts` coupures en `seconds` secondes.
+pub fn unstable_link(cuts: u32, seconds: u64) -> CableVerdict {
+    let mut v = CableVerdict {
+        outcome: Outcome::LinkDropped,
+        severity: Severity::Problem,
+        title: "La liaison se coupe sans arrêt".to_owned(),
+        detail: String::new(),
+        device: None,
+        speed: None,
+        scores: Vec::new(),
+        facts: vec![fact("Coupures", format!("{cuts} en {seconds} s"))],
+        advice: Some("Essayez un autre câble sur la même prise, puis une autre prise. Si la liaison coupe partout, nettoyez le port du téléphone.".to_owned()),
+    };
+    let transfer = transfer_score(&v, None, 0);
+    let overall = overall_score(&v, std::slice::from_ref(&transfer));
+    v.scores = vec![transfer, overall];
+    v
+}
+
 pub fn evaluate(m: &ProbeMeasurements) -> CableVerdict {
     let measured = throughput_sentence(m);
     let charge = charge_sentence(m);
