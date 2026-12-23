@@ -1,10 +1,14 @@
 package io.github.toomuhtsh.cablepulse
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
@@ -99,6 +104,7 @@ fun Logo(modifier: Modifier = Modifier) {
 @Composable
 fun ProbeScreen(model: ProbeViewModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
+    val charges by model.charges.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // Un test qui commence ramène à l'onglet Tester.
     val running = state.computer != null || state.localTest != null
@@ -117,7 +123,7 @@ fun ProbeScreen(model: ProbeViewModel = viewModel()) {
                 PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     listOf(
                         "Tester",
-                        if (state.history.isEmpty()) "Mesures" else "Mesures (${state.history.size})",
+                        (state.history.size + charges.done.size).let { if (it == 0) "Mesures" else "Mesures ($it)" },
                         "Batterie",
                     ).forEachIndexed { i, label ->
                         Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
@@ -135,8 +141,8 @@ fun ProbeScreen(model: ProbeViewModel = viewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when (tab) {
-                0 -> TesterTab(state, model, onShowMeasures = { tab = 1 })
-                1 -> MeasuresTab(state.history, model)
+                0 -> TesterTab(state, charges, model, onShowMeasures = { tab = 1 })
+                1 -> MeasuresTab(state.history, charges.done, model)
                 else -> BatteryTab(state)
             }
         }
@@ -159,18 +165,27 @@ fun ProbeScreen(model: ProbeViewModel = viewModel()) {
 }
 
 @Composable
-private fun TesterTab(state: UiState, model: ProbeViewModel, onShowMeasures: () -> Unit) {
+private fun TesterTab(state: UiState, charges: ChargeTracker.State, model: ProbeViewModel, onShowMeasures: () -> Unit) {
     val context = LocalContext.current
+    var guide by rememberSaveable { mutableStateOf(false) }
+    if (guide) GuideSheet(onDismiss = { guide = false })
     // Pendant un test sans ordinateur, l'état du branchement est déjà connu :
     // le test passe en tête de l'écran.
     if (state.localTest == null) {
         StatusCard(state, onOpenSettings = { model.openTetherSettings(context) })
     }
     state.verdict?.let { VerdictCard(it) }
-    if (state.localTest == null) NamesCard(state, onChange = model::setNames)
+    charges.current?.let { FollowCard(it, charges.remainingMs, onStop = model::stopFollowing) }
+    if (state.localTest == null) NamesCard(state, onChange = model::setNames, onAnnounced = model::setAnnounced)
     if (state.computer == null) {
         state.localTest?.let { LocalTestCard(it, onCancel = model::cancelLocal) }
-            ?: LocalTestsCard(state, onCharge = model::startCharge, onContacts = model::startContacts)
+            ?: LocalTestsCard(
+                state,
+                following = charges.current != null,
+                onCharge = model::startCharge,
+                onContacts = model::startContacts,
+                onFollow = model::startFollowing,
+            )
         state.localVerdict?.let {
             VerdictCard(it, onClose = model::dismissLocal)
             TextButton(onClick = onShowMeasures, contentPadding = PaddingValues(0.dp)) {
@@ -185,6 +200,9 @@ private fun TesterTab(state: UiState, model: ProbeViewModel, onShowMeasures: () 
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    TextButton(onClick = { guide = true }, contentPadding = PaddingValues(0.dp)) {
+        Text("Comprendre les câbles USB-C")
+    }
     TextButton(onClick = { model.openPrivacyPolicy(context) }, contentPadding = PaddingValues(0.dp)) {
         Text("Politique de confidentialité")
     }
@@ -192,7 +210,7 @@ private fun TesterTab(state: UiState, model: ProbeViewModel, onShowMeasures: () 
 
 /** Noms du chargeur et du câble testés, repris par chaque mesure. */
 @Composable
-private fun NamesCard(state: UiState, onChange: (String, String) -> Unit) {
+private fun NamesCard(state: UiState, onChange: (String, String) -> Unit, onAnnounced: (Int?) -> Unit) {
     val chargers = remember(state.history) { usedNames(state.history.map { it.charger }) }
     val cables = remember(state.history) { usedNames(state.history.map { it.cable }) }
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -210,6 +228,18 @@ private fun NamesCard(state: UiState, onChange: (String, String) -> Unit) {
                 suggestions = chargers,
                 onValueChange = { onChange(it, state.cable) },
             )
+            if (state.charger.isNotBlank()) {
+                OutlinedTextField(
+                    value = state.announcedWatts?.toString().orEmpty(),
+                    // Trois chiffres : l'USB-C s'arrête à 240 W.
+                    onValueChange = { text -> onAnnounced(text.filter(Char::isDigit).take(3).toIntOrNull()?.takeIf { it > 0 }) },
+                    label = { Text("Puissance imprimée sur le chargeur") },
+                    suffix = { Text("W") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             NameField(
                 label = "Câble",
                 placeholder = "noir 2 m, câble du bureau…",
@@ -322,7 +352,15 @@ private fun CutsLine(cuts: Int) {
 }
 
 @Composable
-private fun LocalTestsCard(state: UiState, onCharge: () -> Unit, onContacts: () -> Unit) {
+private fun LocalTestsCard(
+    state: UiState,
+    following: Boolean,
+    onCharge: () -> Unit,
+    onContacts: () -> Unit,
+    onFollow: () -> Unit,
+) {
+    // Le suivi continue même si l'utilisateur refuse la notification.
+    val askNotification = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onFollow() }
     val plugged = state.battery?.plugged.let { it != null && it != "none" }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -344,6 +382,24 @@ private fun LocalTestsCard(state: UiState, onCharge: () -> Unit, onContacts: () 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!following) {
+                OutlinedButton(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onFollow()
+                        }
+                    },
+                    enabled = plugged,
+                ) { Text("Suivre la charge complète") }
+                Text(
+                    "Le suivi continue écran éteint, jusqu'à la pleine charge. Une notification montre la puissance et le " +
+                        "temps restant.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             state.localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

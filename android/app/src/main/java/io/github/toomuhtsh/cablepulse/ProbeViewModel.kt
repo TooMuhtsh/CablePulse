@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.net.InetAddress
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -53,8 +54,13 @@ data class UiState(
     /** Noms du chargeur et du câble testés, repris pour chaque mesure. */
     val charger: String = "",
     val cable: String = "",
+    /** Puissance imprimée sur chaque chargeur nommé (nom en minuscules, watts). */
+    val announced: Map<String, Int> = emptyMap(),
     val batteryInfo: BatteryInfo? = null,
-)
+) {
+    /** Puissance annoncée par le chargeur en cours. */
+    val announcedWatts: Int? get() = announced[charger.trim().lowercase()]
+}
 
 /** État de la batterie (onglet Batterie). */
 data class BatteryInfo(
@@ -91,6 +97,9 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
     private val context: Context get() = getApplication()
     private val _state = MutableStateFlow(UiState())
     val state = _state.asStateFlow()
+
+    /** Suivi d'une charge complète, tenu par le service en arrière-plan. */
+    val charges = ChargeTracker.state
 
     private var server: ProbeServer? = null
     private var serverAddress: InetAddress? = null
@@ -133,11 +142,13 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
                 history = measurementsFromJson(saved),
                 charger = prefs.getString(CHARGER, null).orEmpty(),
                 cable = prefs.getString(CABLE, null).orEmpty(),
+                announced = announcedFromJson(prefs.getString(ANNOUNCED, null)),
             )
         }
 
         // Hors du fil de l'interface : ouverture des ports du serveur.
         viewModelScope.launch(Dispatchers.IO) {
+            ChargeTracker.load(context)
             while (isActive) {
                 refresh()
                 delay(1000)
@@ -242,6 +253,7 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
             plugged = sources.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
             usbData = usbConnected(),
             powerCuts = w.report().powerCuts,
+            announcedWatts = _state.value.announcedWatts,
         )
         val verdict = chargeVerdict(measure, bestCharge(_state.value.history, names().first))
         // Une mesure coupée ne sert pas de référence pour comparer.
@@ -286,12 +298,40 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
         _state.update { it.copy(localVerdict = null, localError = null) }
     }
 
+    // --- Charge complète -------------------------------------------------------
+
+    fun startFollowing() {
+        val plugged = battery().plugged
+        if (plugged == null || plugged == "none") {
+            _state.update { it.copy(localError = "Branchez d'abord le téléphone sur son chargeur.") }
+            return
+        }
+        _state.update { it.copy(localError = null) }
+        val (charger, cable) = names()
+        runCatching { ChargeService.start(context, charger, cable, _state.value.announcedWatts) }
+            .onFailure { _state.update { it.copy(localError = "Android a refusé de lancer le suivi. Réessayez.") } }
+    }
+
+    fun stopFollowing() {
+        runCatching { ChargeService.stop(context) }
+    }
+
+    fun deleteCharge(startMs: Long) = ChargeTracker.delete(context, startMs)
+
     // --- Historique ------------------------------------------------------------
 
     /** Noms du chargeur et du câble pour les prochaines mesures. */
     fun setNames(charger: String, cable: String) {
         prefs.edit().putString(CHARGER, charger).putString(CABLE, cable).apply()
         _state.update { it.copy(charger = charger, cable = cable) }
+    }
+
+    /** Puissance imprimée sur le chargeur en cours, ou `null` pour l'oublier. */
+    fun setAnnounced(watts: Int?) {
+        val name = _state.value.charger.trim().lowercase().ifEmpty { return }
+        val announced = _state.value.announced.let { if (watts == null) it - name else it + (name to watts) }
+        prefs.edit().putString(ANNOUNCED, JSONObject(announced).toString()).apply()
+        _state.update { it.copy(announced = announced) }
     }
 
     fun rename(timeMs: Long, charger: String, cable: String) = updateHistory { history ->
@@ -430,32 +470,7 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull() ?: "?"
 
-    override fun battery(): BatteryReading {
-        val intent = sticky(Intent.ACTION_BATTERY_CHANGED)
-        val manager = context.getSystemService(BatteryManager::class.java)
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING
-        val plugged = when (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)) {
-            0 -> "none"
-            BatteryManager.BATTERY_PLUGGED_AC -> "ac"
-            BatteryManager.BATTERY_PLUGGED_USB -> "usb"
-            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
-            8 -> "dock" // BATTERY_PLUGGED_DOCK (Android 13)
-            else -> null
-        }
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val raw = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
-        return BatteryReading(
-            plugged = plugged,
-            charging = status?.takeIf { it >= 0 }?.let { charging },
-            levelPercent = if (level >= 0 && scale > 0) level * 100 / scale else null,
-            currentUa = normalizeCurrentUa(raw, charging),
-            voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.takeIf { it > 0 },
-            temperatureC = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-                ?.takeIf { it != Int.MIN_VALUE }?.let { it / 10.0 },
-        )
-    }
+    override fun battery(): BatteryReading = context.readBattery()
 
     override fun askApproval(computer: String): Boolean {
         val future = CompletableFuture<Boolean>()
@@ -514,10 +529,10 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
 
     /** Un ordinateur échange des données avec le téléphone par USB. */
     private fun usbConnected(): Boolean =
-        sticky(USB_STATE)?.getBooleanExtra("connected", false) == true
+        context.sticky(USB_STATE)?.getBooleanExtra("connected", false) == true
 
     private fun batteryInfo(): BatteryInfo? {
-        val intent = sticky(Intent.ACTION_BATTERY_CHANGED) ?: return null
+        val intent = context.sticky(Intent.ACTION_BATTERY_CHANGED) ?: return null
         val manager = context.getSystemService(BatteryManager::class.java)
         return BatteryInfo(
             status = when (intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
@@ -543,11 +558,13 @@ class ProbeViewModel(application: Application) : AndroidViewModel(application), 
                 ?.takeIf { it > 0 && it != Int.MIN_VALUE }?.toLong(),
         )
     }
-
-    private fun sticky(action: String): Intent? = runCatching {
-        ContextCompat.registerReceiver(context, null, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
-    }.getOrNull()
 }
+
+/** Watts annoncés, par nom de chargeur. */
+private fun announcedFromJson(json: String?): Map<String, Int> = runCatching {
+    val o = JSONObject(json ?: return emptyMap())
+    o.keys().asSequence().associateWith { o.getInt(it) }
+}.getOrDefault(emptyMap())
 
 private const val USB_STATE = "android.hardware.usb.action.USB_STATE"
 private const val PRIVACY_POLICY = "https://github.com/TooMuhtsh/CablePulse/blob/HEAD/docs/confidentialite.md"
@@ -556,6 +573,7 @@ private const val LEGACY_HISTORY = "charge_history"
 private const val HISTORY_SIZE = 100
 private const val CHARGER = "charger"
 private const val CABLE = "cable"
+private const val ANNOUNCED = "announced_watts"
 private const val SAMPLE_MS = 250L
 private const val CHARGE_SETTLE_MAX_MS = 20_000L
 private const val CHARGE_MEASURE_MS = 20_000L

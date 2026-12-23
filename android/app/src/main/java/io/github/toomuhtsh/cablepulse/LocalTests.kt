@@ -22,6 +22,8 @@ data class ChargeMeasure(
     val usbData: Boolean,
     /** Coupures de l'alimentation pendant la mesure. */
     val powerCuts: Int,
+    /** Puissance imprimée sur le chargeur, saisie par l'utilisateur. */
+    val announcedWatts: Int? = null,
 )
 
 /** Une zone du câble pendant le test des faux contacts. */
@@ -80,6 +82,7 @@ fun chargeVerdict(m: ChargeMeasure, best: Comparison?): ProbeEvent.Verdict {
         add("Source" to sourceLabel(m.plugged, m.usbData))
         add("Courant reçu" to if (m.medianUa > 0) formatAmps(m.medianUa) else "aucun")
         if (m.maxUa > 0) add("Variation" to "${formatAmps(m.minUa.coerceAtLeast(0))} à ${formatAmps(m.maxUa)}")
+        m.announcedWatts?.let { add("Annoncé par le chargeur" to "$it W") }
         watts?.let { add("Puissance reçue par la batterie" to "≈ ${formatWatts(it)}") }
         m.levelPercent?.let { add("Batterie" to "$it %") }
         m.temperatureC?.let { add("Température" to String.format(Locale.FRANCE, "%.1f °C", it)) }
@@ -110,7 +113,8 @@ fun chargeVerdict(m: ChargeMeasure, best: Comparison?): ProbeEvent.Verdict {
             "Un port d'ordinateur limite la charge : mesurez sur un chargeur pour juger le câble."
         best != null && m.medianUa < best.medianUa * 7 / 10 ->
             "Ce câble charge nettement moins vite que le meilleur mesuré sur ce chargeur : c'est lui qui limite."
-        else -> null
+        // En dernier : les autres causes expliquent mieux un écart.
+        else -> announcedComparison(m.announcedWatts, watts)
     }
 
     val (severity, title) = when {

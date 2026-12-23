@@ -3,6 +3,10 @@
 
     <!-- Serveur de la sonde, sur l'interface du partage de connexion USB. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Suivi d'une charge complète, écran éteint, avec sa notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -18,5 +22,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".ChargeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Records battery charging power during a charge that the user asked to follow, until the battery is full, the phone is unplugged or the user stops it from the notification." />
+        </service>
+        <!-- Image d'un résultat, lisible par la seule application choisie. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.partage"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/partage" />
+        </provider>
     </application>
 </manifest>

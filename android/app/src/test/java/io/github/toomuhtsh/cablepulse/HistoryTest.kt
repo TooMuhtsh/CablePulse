@@ -71,4 +71,14 @@ class HistoryTest {
         )
         assertEquals(listOf("voiture", "chambre"), usedNames(history.map { it.charger }))
     }
+
+    @Test
+    fun chargersRankedPerCable() {
+        val history = listOf(
+            charge(1, 3_000_000, "chambre", "noir"),
+            charge(2, 1_000_000, "voiture", "Noir"),
+            charge(3, 4_000_000, "bureau", "blanc"), // un seul chargeur : pas de classement
+        )
+        assertEquals(listOf("Noir" to listOf("chambre" to 3_000_000L, "voiture" to 1_000_000L)), chargerRanking(history))
+    }
 }
